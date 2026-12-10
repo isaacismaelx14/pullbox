@@ -1,78 +1,277 @@
+<img src="docs/images/banner.png" alt="Pullbox" width="100%">
+
 # Pullbox
 
-A local web UI for `yt-dlp`. Paste a YouTube or Pinterest link, pick a format,
-optionally trim a section, and save the file.
+[![CI](https://github.com/isaacismaelx14/pullbox/actions/workflows/ci.yml/badge.svg)](https://github.com/isaacismaelx14/pullbox/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Requirements
+A local desktop app for pulling media down to your own machine and tidying it
+up afterwards. Paste a link, a magnet or a `.torrent`, pick a format, and the
+file lands in a folder you own. It also compresses video, keeps a music library
+with real file tags and synced lyrics, and sorts finished files into folders.
 
-`yt-dlp` and `ffmpeg` must be on your PATH.
+Nothing is uploaded. The app is a Tauri v2 shell around a bundled Next.js
+server and a bundled `node` runtime, both running on your machine; the only
+traffic that leaves is the download itself and the optional metadata lookups
+described below.
+
+<img src="docs/images/01-download.png" alt="The download screen" width="100%">
+
+## Prerequisites — read this first
+
+Pullbox shells out to `yt-dlp` and `ffmpeg`. **They are not bundled, and the
+app cannot download anything without them.** `ffprobe` ships with `ffmpeg`, so
+installing `ffmpeg` covers both.
+
+| Platform | Install                                      |
+| -------- | -------------------------------------------- |
+| macOS    | `brew install yt-dlp ffmpeg`                 |
+| Windows  | `winget install yt-dlp.yt-dlp Gyan.FFmpeg`   |
+| Linux    | your distro's `yt-dlp` and `ffmpeg` packages |
+
+On Windows, Scoop (`scoop install yt-dlp ffmpeg`) and Chocolatey
+(`choco install yt-dlp ffmpeg`) work just as well. On Linux, if your distro's
+`yt-dlp` is old — it ages badly, because the sites it reads keep changing —
+`pipx install yt-dlp` gets a current one, and the distro package still covers
+`ffmpeg`.
+
+`gallery-dl` is optional. It is what enumerates the individual items of a
+Pinterest, Instagram or X post, so without it a multi-item post cannot be
+listed or picked apart; single-item links still work through `yt-dlp` alone.
+Install it with `brew install gallery-dl`, `pipx install gallery-dl` or your
+package manager.
+
+If a binary lives somewhere unusual, point Pullbox at it instead of fighting
+your `PATH` — see [Configuration](#configuration) for `PULLBOX_YTDLP`,
+`PULLBOX_FFMPEG`, `PULLBOX_FFPROBE` and `PULLBOX_GALLERYDL`.
+
+## Install
+
+Download the artifact for your platform from the GitHub Releases page. The
+release workflow builds:
+
+- **macOS** — a `.dmg` per architecture, one built on an Apple silicon runner
+  and one on an Intel runner. They are never cross-compiled, because the
+  bundled `node` runtime is a copy of the one that built the app.
+- **Windows** — an `.msi` and an NSIS `.exe`.
+- **Linux** — a `.deb` and an `.AppImage`.
+
+Releases are **unsigned**. macOS Gatekeeper will refuse the app on first open;
+right-click it in Finder, choose Open, and confirm. Windows SmartScreen will
+warn; choose More info, then Run anyway. If you would rather not trust an
+unsigned build, build it from source below — it is the same code.
+
+### Platform support, honestly
+
+The macOS build is the one that has been built and run. The Windows and Linux
+builds are produced by CI and have not been manually tested yet. The desktop
+shell is checked on all three in CI — formatting, Clippy — but that is not the
+same as someone opening the app.
+
+## What it does
+
+### Download
+
+Paste a link and Pullbox probes it for metadata first — title, channel,
+duration, thumbnail — before anything is committed to disk. Then pick:
+
+- **Video or audio.** The resolution rungs come from what the video actually
+  offers, so a 480p source never shows a 1080p button it cannot honour. Video
+  lands in MP4 when the streams fit it and MKV when they do not — above 1080p
+  that is usually VP9 and Opus, and forcing those into an `.mp4` would only
+  hide the real limit behind a familiar extension. Audio fetches an audio-only
+  stream, so no video is transferred.
+- **A format.** MP3, WAV or Original for audio; see
+  [Audio formats](#audio-formats-and-what-they-actually-buy-you).
+- **A section.** Give a start and an end as `mm:ss` or `hh:mm:ss` and only that
+  stretch is fetched, cut on keyframes.
+
+Accepted hosts are YouTube, Pinterest, Instagram, TikTok and X. Everything else
+is rejected before a URL is handed to `yt-dlp`. Progress streams over
+Server-Sent Events, the queue lives on the server so a reload reconnects to
+whatever is still running, and two downloads run at a time.
+
+### Song or Clip
+
+<img src="docs/images/02-versions.png" alt="A pasted link offering Song and Clip, with the format options below" width="100%">
+
+Most music is published on YouTube twice: the label's master as an art track —
+what the Song tab plays — and the official clip, which usually carries intro or
+outro dialogue the master does not. They are separate videos with separate ids.
+
+Pullbox tells the two apart from their metadata (an art track is the only one
+carrying both a track name and an album), looks for the other one, and offers
+it as a choice next to the thumbnail. A candidate has to pass every check —
+same recording name, same lead artist, right kind — because a near miss is a
+remix or a reupload, which is worse than offering nothing. Most uploads exist
+only once, so most of the time nothing is offered.
+
+Found pairs are remembered on disk. The relation is permanent and symmetric, so
+flipping between the two never pays for the search twice; only failed lookups
+expire, since a label can publish an art track months after the clip.
+
+### Torrents
+
+Magnets and `.torrent` links go into the same queue as everything else, because
+a `yt-dlp` job and a torrent are two transfers of the same thing: a file that
+is not here yet. You can preview a torrent's file list before committing to it,
+and pause and resume what is running.
+
+**Sharing stays off until you turn it on.** That is a property of the running
+code, not a promise: the engine — librqbit, compiled with its `disable-upload`
+feature — keeps two sessions, one that cannot upload and has no inbound
+listener, and one that can. Turning sharing on for a torrent moves it between
+them. The app says plainly, once, that downloading without sharing takes from
+the swarm and gives nothing back, and then leaves the choice to you.
+
+The engine lives in the Rust shell, so torrents work in the desktop app. In a
+browser-only `pnpm dev` session the panel will tell you it is not running; see
+[Running from source](#running-from-source).
+
+### Music
+
+<img src="docs/images/03-music.png" alt="The music library" width="100%">
+
+Everything you downloaded as audio, with covers, credits and lyrics.
+
+- **Real tags.** Editing title, artist, album, year or genre writes into the
+  file itself through `ffmpeg`, and the editor says up front what the container
+  can actually hold — a WAV takes text tags that most players ignore and has
+  nowhere to put a picture, so it tells you rather than pretending the edit
+  stuck.
+- **Lookups.** Credits and cover art come from Deezer's public search first,
+  and from MusicBrainz and the Cover Art Archive for what only they know. Both
+  are rate-limited here, and queried with the artist and title already in the
+  file: no key, no account, nothing user-specific sent.
+- **A player with synced lyrics.** Timed lyrics come from LRCLIB, which needs
+  no key and receives a song name, an artist and a length.
+
+### Compress
+
+Drop a video in and Pullbox probes it, then offers three targets whose numbers
+come from measurement rather than a nominal table, scaled by how much headroom
+the source codec already uses — an AV1 source has far less to give back than an
+H.264 one. You can also cap the height and trim. Nothing is uploaded, and
+nothing here expires either, because these are files you handed over by hand.
+
+### Organize
+
+Proposes a category for each finished file — Music, Movies, Video, Images,
+Archives, Other — from what `ffprobe` says it is, falling back to the name when
+`ffprobe` refuses the file. Where the line between a movie and a clip falls is
+a judgement, not a fact, so duration only proposes and you get the last word on
+every single file. Files are moved on this machine, into one `Organized/`
+folder, never copied away.
+
+### The one question on first run
+
+Pullbox asks what you are here for — music, video or everything — and the
+answer only decides which tools sit in the window's nav: the rest wait in
+Tools, one click away. Nothing is removed, and you can change it whenever you
+like. Choosing music also opens the download form on audio.
+
+## Running from source
+
+Prerequisites: Node 22+, pnpm 11, Rust 1.92+, plus `yt-dlp` and `ffmpeg` as
+above. On Debian or Ubuntu the shell also needs the webview and its build
+dependencies, the same set CI installs:
 
 ```bash
-brew install yt-dlp ffmpeg
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+  librsvg2-dev patchelf libxdo-dev libssl-dev build-essential file
 ```
 
-## Running
+Then:
 
 ```bash
-pnpm install && pnpm dev
-```
-
-Open http://localhost:3000.
-
-## Desktop app (macOS, Apple Silicon)
-
-`src-tauri/` wraps the same web app in a Tauri v2 shell. Nothing in `src/` is
-desktop-specific: `pnpm dev` keeps working exactly as above.
-
-```bash
+pnpm install
 pnpm desktop:build
 ```
 
-That one command builds the Next.js app, completes the standalone output (Next
-does not copy `.next/static` or `public` into it), stages the server and a
-`node` sidecar as bundle resources, and produces
-`src-tauri/target/release/bundle/macos/Pullbox.app`. Double-clicking it opens a
-native window with no terminal involved. `pnpm desktop:dev` does the same
-staging and then runs the shell as a debug build.
+`pnpm desktop:build` builds the Next.js app, completes the standalone output
+(Next does not copy `.next/static` or `public` into it), stages the server and
+a `node` sidecar as bundle resources, and produces the bundles for the platform
+you are on under `src-tauri/target/release/bundle/`. `pnpm desktop:dev` does
+the same staging and then runs the shell as a debug build.
 
-How the shell behaves:
+`pnpm dev` runs just the web UI on http://localhost:3000. Nothing in `src/` is
+desktop-specific, so this is the fast loop for UI work. The torrent engine
+lives in the Rust shell and is not part of it; to get torrents in a dev
+session, run `cargo run --bin torrentd` in `src-tauri` and export the two
+variables it prints.
+
+## How the desktop shell behaves
 
 - The prebuilt Next server runs as a child process, not as a Rust port. The
   shell asks the OS for a free loopback port, hands it to the child as `PORT`,
   and waits until the server answers before the window is shown.
-- The child's `PATH` is prefixed with `/opt/homebrew/bin` and `/usr/local/bin`.
-  An app launched from Finder inherits a bare `PATH`, so without this every
-  download would fail to find `yt-dlp`, `gallery-dl` or `ffmpeg`.
-- Downloads go to `~/Movies/Pullbox`. Because `PULLBOX_OUTPUT_DIR` is set, the
-  six-hour retention sweep is off: a folder you own is never emptied on a timer.
+- The child's `PATH` is prefixed with the places these tools live:
+  `/opt/homebrew/bin` and `/usr/local/bin` on macOS, `/usr/local/bin` and the
+  Flatpak exports on Linux. An app launched from a file manager inherits a bare
+  `PATH`, so without this every download would fail to find `yt-dlp`,
+  `gallery-dl` or `ffmpeg`. Windows needs nothing here, because the installers
+  write to the user's `PATH` and a process started from Explorer inherits it.
+- Downloads go to a `Pullbox` folder inside your videos folder —
+  `~/Movies/Pullbox` on macOS, the XDG or Known Folder equivalent elsewhere.
+  Torrents go to a sibling, `~/Movies/Pullbox Torrents`, because the server
+  expires what it put under its own output root and torrent content is not its
+  to sweep. Since the output directory is set explicitly, the six-hour
+  retention sweep is off: a folder you own is never emptied on a timer.
+- The BitTorrent engine comes up before the server child, since the child is
+  told where to find it through its environment. If it fails to start, the app
+  still starts and the torrent panel says so.
 - The child is killed when the window closes and when the app quits, so no
   server is left holding a port.
 
-## What it does
+## Configuration
 
-- **Separate sections per source.** YouTube and Pinterest each keep their own
-  draft, format choices and queue. Pasting a link for the other source switches
-  the tab and carries the link across.
-- **Metadata preview.** Pasting a link runs a metadata-only probe and shows the
-  title, channel, duration and thumbnail before you commit to a download.
-- **Video or audio.** Video downloads merge to MP4, capped at best, 1080p or
-  720p. Audio downloads fetch an audio-only stream, so no video is transferred.
-  YouTube publishes several renditions of the same resolution, so these pick the
-  highest-bitrate one rather than yt-dlp's default (see below).
-- **Trimming.** Give a start and end time as `mm:ss` or `hh:mm:ss` and only that
-  section is fetched, cut on keyframes.
-- **Live progress.** Each job streams progress over Server-Sent Events, so
-  percentage, transfer speed and ETA update as the download runs.
-- **Queue survives reloads.** Jobs live on the server, so refreshing the page
-  reconnects to anything still running.
+Environment variables, all optional. The four binary paths are the escape hatch
+for a tool installed somewhere `PATH` will not find it.
 
-Two downloads run at a time; the rest queue.
+| Variable                       | Default         | Purpose                                        |
+| ------------------------------ | --------------- | ---------------------------------------------- |
+| `PULLBOX_YTDLP`                | `yt-dlp`        | Path to the yt-dlp binary                      |
+| `PULLBOX_FFMPEG`               | `ffmpeg`        | Path to the ffmpeg binary                      |
+| `PULLBOX_FFPROBE`              | `ffprobe`       | Path to the ffprobe binary                     |
+| `PULLBOX_GALLERYDL`            | `gallery-dl`    | Path to the gallery-dl binary                  |
+| `PULLBOX_OUTPUT_DIR`           | `./.downloads`  | Where finished downloads are written           |
+| `PULLBOX_COMPRESS_DIR`         | `./.compressed` | Where compressed files are written             |
+| `PULLBOX_TORRENT_DIR`          | see above       | Where torrent content is written               |
+| `PULLBOX_COOKIES_FROM_BROWSER` | unset           | Browser profile to read cookies from           |
+| `PULLBOX_CONTACT`              | unset           | Contact appended to the MusicBrainz user agent |
+
+With the default output directory, finished downloads land in a per-job folder
+and are swept after six hours — `./.downloads` is scratch space. Naming a
+directory of your own turns that sweep off, because deleting files out of your
+library on a timer would be destructive. Compressed files never expire.
+
+`PULLBOX_CONTACT` is empty by default rather than filled with a guess.
+MusicBrainz asks for a way to reach whoever runs a client and throttles harder
+without one; set it to a URL or address you are willing to publish and it is
+appended verbatim to the user agent. Nothing else user-specific is ever sent.
+
+### When YouTube asks you to sign in
+
+YouTube intermittently answers `Please sign in` to unauthenticated clients. Set
+`PULLBOX_COOKIES_FROM_BROWSER` to a browser you are signed into and `yt-dlp`
+will reuse its cookies:
+
+```bash
+PULLBOX_COOKIES_FROM_BROWSER=chrome pnpm dev
+```
+
+Accepted values are `brave`, `chrome`, `chromium`, `edge`, `firefox`, `opera`,
+`safari`, `vivaldi` and `whale`. Anything else is ignored rather than passed
+through. This also unlocks age-restricted items, and it is what lets
+`gallery-dl` enumerate an Instagram carousel — Instagram answers an anonymous
+request with a redirect to its login page, so without cookies a carousel there
+lists zero items. Pinterest and X work without it.
 
 ## Audio formats, and what they actually buy you
 
-Neither source delivers lossless audio. YouTube serves Opus or AAC, typically
-around 130 kbps. That is the ceiling, and no conversion afterwards recovers what
-the encoder already discarded.
+The sources here do not deliver lossless audio. YouTube serves Opus or AAC,
+typically around 130 kbps. That is the ceiling, and no conversion afterwards
+recovers what the encoder already discarded.
 
 | Choice       | What happens                             | Use it when                             |
 | ------------ | ---------------------------------------- | --------------------------------------- |
@@ -81,11 +280,11 @@ the encoder already discarded.
 | **Original** | Keeps the delivered stream, no re-encode | You want the highest fidelity available |
 
 MP3 is a second lossy generation stacked on an already lossy source, so it is
-the _lowest_ fidelity of the three despite being the most familiar. WAV does not
-add detail either: a 12 second clip arrives as roughly 190 KB of Opus and leaves
-as a 2.3 MB PCM file at 1536 kbps holding the same information. It is worth
-choosing when you want to avoid a re-encode while editing, not because it sounds
-better. **Original** is the honest pick when fidelity is the goal.
+the _lowest_ fidelity of the three despite being the most familiar. WAV does
+not add detail either: a 12 second clip arrives as roughly 190 KB of Opus and
+leaves as a 2.3 MB PCM file at 1536 kbps holding the same information. It is
+worth choosing when you want to avoid a re-encode while editing, not because it
+sounds better. **Original** is the honest pick when fidelity is the goal.
 
 ## What "Best" selects
 
@@ -105,37 +304,34 @@ is close to a wash on picture quality. The real wins are that the pick is now
 honest, and that H.264 decodes on hardware and imports into editors that still
 choke on AV1. The cost is roughly double the file size.
 
-## Configuration
-
-| Variable                       | Default        | Purpose                              |
-| ------------------------------ | -------------- | ------------------------------------ |
-| `PULLBOX_YTDLP`                | `yt-dlp`       | Path to the yt-dlp binary            |
-| `PULLBOX_OUTPUT_DIR`           | `./.downloads` | Where finished files are written     |
-| `PULLBOX_COOKIES_FROM_BROWSER` | unset          | Browser profile to read cookies from |
-
-Finished files are written to a per-job folder under the output directory and
-swept after six hours.
-
-### When YouTube asks you to sign in
-
-YouTube intermittently answers `Please sign in` to unauthenticated clients. Set
-`PULLBOX_COOKIES_FROM_BROWSER` to a browser you are signed into and yt-dlp will
-reuse its cookies:
-
-```bash
-PULLBOX_COOKIES_FROM_BROWSER=chrome pnpm dev
-```
-
-Accepted values are `brave`, `chrome`, `chromium`, `edge`, `firefox`, `opera`,
-`safari`, `vivaldi` and `whale`. Anything else is ignored rather than passed
-through. This also unlocks age-restricted items.
-
 ## Notes on safety
 
-Links are checked against a host allowlist (YouTube and Pinterest only) before
-they reach `yt-dlp`. Timecodes are parsed into integers rather than passed
-through as text, and `yt-dlp` is always invoked with an argument array, never a
-shell string. The file route refuses to serve any path that resolves outside the
-output directory.
+Links are checked against a host allowlist before they reach `yt-dlp` or
+`gallery-dl`, so the tool cannot be pointed at arbitrary endpoints. URL
+shorteners that forward anywhere are deliberately absent from that list.
+Timecodes are parsed into integers rather than passed through as text, and the
+external tools are always invoked with an argument array, never a shell string.
+The file and playback routes refuse any path that resolves outside their output
+directory, and the torrent engine does the same for paths inside a torrent.
 
-This runs on your own machine. Download only what you have the rights to.
+This is built to run on your own machine, for you. It is not built to be
+hosted: "open the containing folder" opens it on the machine running the
+server, and there is no account system because there is no second user.
+
+## Responsible use
+
+Pullbox runs locally and does what you point it at. What you point it at is on
+you: download only what you have the rights to, and respect the people who made
+the thing and the terms of the sites involved. Sharing a torrent stays off
+until you turn it on, and when you turn it on you are uploading to strangers
+under your own address.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the checks that have
+to pass. Security reports go through [SECURITY.md](SECURITY.md). Taking part is
+covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,59 @@
+name: Feature request
+description: Suggest something Pullbox should do, or do differently.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: >
+        The situation, not the solution. What were you doing when the app got
+        in the way?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like it to do
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the app
+      multiple: true
+      options:
+        - Download (links)
+        - Download (torrents)
+        - Compress
+        - Music
+        - Organize
+        - Something new, alongside the existing tools
+        - Build, packaging or platform support
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: >
+        Another tool, a workaround, a flag you passed by hand. Useful for
+        judging whether this belongs in Pullbox at all.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Before you file this
+      options:
+        - label: >
+            This keeps the work on the user's own machine. Pullbox does not
+            upload files anywhere, and anything that would is out of scope.
+          required: true
+        - label: >
+            I searched the open issues and this is not already there.
+          required: true
