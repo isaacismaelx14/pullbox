@@ -60,7 +60,7 @@ const cookieBrowser = (() => {
   return COOKIE_BROWSERS.includes(raw) ? raw : null;
 })();
 
-function authArgs(): string[] {
+export function authArgs(): string[] {
   return cookieBrowser ? ["--cookies-from-browser", cookieBrowser] : [];
 }
 
@@ -666,7 +666,11 @@ function videoHeights(
   return { heights, appleNative };
 }
 
-function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
+export function run(
+  bin: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
