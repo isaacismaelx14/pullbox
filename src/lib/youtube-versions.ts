@@ -7,7 +7,8 @@
  * This module tells the two apart and, when it is confident, finds the other
  * one, so a pasted link can offer both.
  */
-import { authArgs, probe, run, YTDLP_BIN, type MusicTags } from "./jobs";
+import { authArgs, run, YTDLP_BIN, type MusicTags } from "./jobs";
+import { cachedProbe } from "./probe-cache";
 
 export type VersionKind = "song" | "video";
 
@@ -20,6 +21,9 @@ export type Version = {
 };
 
 const SEARCH_MS = 20_000;
+
+/** How many candidates are worth a probe before the search is simply wrong. */
+const MAX_CONFIRMATIONS = 3;
 const ID = /^[A-Za-z0-9_-]{11}$/;
 
 /** Dashes and pipes an uploader uses to fence off parts of a title. */
@@ -173,9 +177,9 @@ async function confirm(
 ): Promise<Version | null> {
   const url = `https://www.youtube.com/watch?v=${candidate.videoId}`;
 
-  let meta: Awaited<ReturnType<typeof probe>>;
+  let meta: Awaited<ReturnType<typeof cachedProbe>>;
   try {
-    meta = await probe(url, "youtube");
+    meta = await cachedProbe(url, "youtube");
   } catch {
     return null;
   }
@@ -234,18 +238,21 @@ export async function findCounterpart(current: {
       ? await musicSearch(query, 5)
       : await videoSearch(`${query} official video`, 5);
 
-  for (const candidate of candidates) {
-    if (candidate.videoId === current.videoId) continue;
+  const wanted = new Set(readings.length > 0 ? readings : [...names]);
+
+  const worth = candidates
+    .filter((candidate) => candidate.videoId !== current.videoId)
     // Cheap reject before paying for a probe: the title must at least mention
     // the recording.
-    if (!normalize(candidate.title).includes(song)) continue;
-    const confirmed = await confirm(
-      candidate,
-      want,
-      new Set(readings.length > 0 ? readings : [...names]),
-      artist,
-    );
-    if (confirmed) return confirmed;
-  }
-  return null;
+    .filter((candidate) => normalize(candidate.title).includes(song))
+    .slice(0, MAX_CONFIRMATIONS);
+
+  // Each confirmation is a network round trip of its own, and a search that
+  // puts the right upload third would otherwise cost three of them in a row.
+  // They run together and the earliest-ranked winner is taken, so the answer
+  // costs one round trip however many candidates are worth checking.
+  const checked = await Promise.all(
+    worth.map((candidate) => confirm(candidate, want, wanted, artist)),
+  );
+  return checked.find((version) => version !== null) ?? null;
 }

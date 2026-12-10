@@ -553,6 +553,8 @@ export async function probe(
   appleNative: number[];
   /** What the source calls the recording, when it calls it anything. */
   music: MusicTags | null;
+  /** YouTube's own category, so music-only work can skip everything else. */
+  isMusic: boolean;
 }> {
   const raw = await run(
     YTDLP_BIN,
@@ -586,6 +588,11 @@ export async function probe(
     extractor:
       typeof item.extractor_key === "string" ? item.extractor_key : null,
     music: readMusicTags(item),
+    isMusic:
+      Array.isArray(item.categories) &&
+      item.categories.some(
+        (name) => typeof name === "string" && name.toLowerCase() === "music",
+      ),
     ...videoHeights(item.formats, prefersH264(source)),
   };
 }

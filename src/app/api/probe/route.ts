@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listItems, usesGallery, type PostItem } from "@/lib/gallery";
-import { probe } from "@/lib/jobs";
+import { cachedProbe } from "@/lib/probe-cache";
 import { parseSourceUrl } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
    * legitimately produce one and not the other.
    */
   const [meta, items] = await Promise.all([
-    probe(parsed.url, parsed.source).catch((err: Error) => err),
+    cachedProbe(parsed.url, parsed.source).catch((err: Error) => err),
     gallery
       ? listItems(parsed.url).catch((err: Error) => err)
       : Promise.resolve([] as PostItem[]),
