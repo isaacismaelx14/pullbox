@@ -19,19 +19,27 @@ described below.
 
 ## What Pullbox needs
 
-Pullbox shells out to `yt-dlp` and `ffmpeg` — `ffprobe` ships with `ffmpeg`, so
-that is two downloads, not three. **You do not have to install them.** On first
-launch Pullbox offers to fetch them itself: it downloads each one from the
-project that publishes it, checks it against that project's own sha256, and
-keeps it in its own folder. Nothing is installed system-wide, and removing that
-folder undoes all of it.
+Pullbox shells out to `yt-dlp`, `ffmpeg` and `ffprobe`. **You do not have to
+install them.** On first launch Pullbox offers to fetch them itself, checks each
+download against a published sha256, and keeps them in its own folder. Nothing
+is installed system-wide, and removing that folder undoes all of it.
+
+Where they come from is worth knowing, because you are trusting it. `yt-dlp`
+comes from the yt-dlp project's own releases, checked against the
+`SHA2-256SUMS` published beside them. The FFmpeg project publishes source
+rather than binaries, so the builds come from the hosts that publish current
+static ones: [Martin Riedl's build server](https://ffmpeg.martin-riedl.de) on
+macOS and Linux, and [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
+on Windows. Each download carries its own sha256 and is checked against it. On
+Windows a single archive holds both `ffmpeg` and `ffprobe`; everywhere else
+they are separate downloads, so it is three files rather than two.
 
 They are fetched rather than bundled on purpose. `yt-dlp` ages badly, because
 the sites it reads keep changing, so a copy frozen inside an installer stops
-working weeks after release. Fetching also means the GPL ffmpeg build is one
-your machine gets from upstream rather than one this MIT project redistributes.
-When a site that used to work stops, **Tools → Fetch current copies** gets a
-current `yt-dlp`, which is almost always the fix.
+working weeks after release. Fetching also keeps the GPL ffmpeg build something
+your machine gets from its builder rather than something this MIT project
+redistributes. When a site that used to work stops, **Tools → Fetch current
+copies** gets a current `yt-dlp`, which is almost always the fix.
 
 If you would rather manage them yourself, Pullbox uses whatever is already on
 your `PATH` and never shows the setup screen:
@@ -46,6 +54,12 @@ On Windows, Scoop (`scoop install yt-dlp ffmpeg`) and Chocolatey
 (`choco install yt-dlp ffmpeg`) work just as well. On Linux, if your distro's
 `yt-dlp` is old, `pipx install yt-dlp` gets a current one, and the distro
 package still covers `ffmpeg`.
+
+One ordering detail, because it is the opposite of what you might assume: if
+Pullbox has fetched a copy of its own, that copy wins over the one on your
+`PATH`. Installing `yt-dlp` through Homebrew later does not take over. Delete
+the folder Pullbox keeps its copies in — the one `PULLBOX_TOOLS_DIR` points at
+— to hand control back to your package manager.
 
 `gallery-dl` is optional. It is what enumerates the individual items of a
 Pinterest, Instagram or X post, so without it a multi-item post cannot be
