@@ -1,0 +1,6 @@
+# Revisions to skip in `git blame`, because they only moved characters.
+# Enable once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format the codebase with prettier
+02166bf7454fba6e2a3a33782bf7dd016f40c2dd
