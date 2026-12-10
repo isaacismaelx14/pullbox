@@ -38,19 +38,70 @@
         font-size: 0.85em;
         color: #c9c9c9;
       }
+      .spinner {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin: 0 auto 1.25rem;
+        border: 2px solid #2a2c2e;
+        border-top-color: #8a8d90;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation-duration: 2.4s;
+        }
+      }
+      .reason {
+        color: #c9c9c9;
+      }
+      body[data-state="starting"] [data-when="failed"],
+      body[data-state="failed"] [data-when="starting"] {
+        display: none;
+      }
     </style>
   </head>
-  <body>
+  <body data-state="starting">
     <main>
-      <h1>Pullbox could not start</h1>
-      <p>
-        The bundled server did not answer in time, so there is nothing to show.
+      <div class="spinner" data-when="starting" aria-hidden="true"></div>
+      <h1 data-when="starting">Starting Pullbox</h1>
+      <p data-when="starting">
+        Bringing up the local server. This can take a few seconds.
       </p>
-      <p>
+
+      <h1 data-when="failed">Pullbox could not start</h1>
+      <p class="reason" data-when="failed" id="reason"></p>
+      <p data-when="failed">
         Quit Pullbox and launch it from a terminal with
         <code>open -a Pullbox --stdout /dev/stdout --stderr /dev/stderr</code>
         to see what the server reported.
       </p>
     </main>
+    <script>
+      // The shell navigates here with the failure in the fragment when startup
+      // gives up. That can be a same-document change, because the window may
+      // never have left this page.
+      function render() {
+        const raw = location.hash.slice(1);
+        let reason = "";
+        if (raw) {
+          try {
+            reason = decodeURIComponent(raw);
+          } catch {
+            reason = raw;
+          }
+        }
+        document.getElementById("reason").textContent = reason;
+        document.body.dataset.state = reason ? "failed" : "starting";
+      }
+
+      render();
+      addEventListener("hashchange", render);
+    </script>
   </body>
 </html>

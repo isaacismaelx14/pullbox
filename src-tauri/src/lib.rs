@@ -1,10 +1,11 @@
 //! Desktop shell for Pullbox.
 //!
-//! The web app is not rewritten in Rust: this shell starts the prebuilt
-//! Next.js standalone server as a child process, waits until it answers, and
-//! then points a native webview at it. Rust owns the window, the lifetime of
-//! that child process, and — the one piece of real logic down here — the
-//! BitTorrent engine in [`torrent`].
+//! The web app is not rewritten in Rust: this shell opens a window on a page
+//! that ships inside the bundle, starts the prebuilt Next.js standalone server
+//! as a child process, and points the webview at it once it answers — retrying
+//! that navigation, and explaining itself on that same page if it never works.
+//! Rust owns the window, the lifetime of that child process, and — the one
+//! piece of real logic down here — the BitTorrent engine in [`torrent`].
 
 pub mod torrent;
 
@@ -12,10 +13,11 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::PageLoadEvent;
+use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// A macOS app launched from Finder inherits a bare PATH, so the tools the
 /// server shells out to (yt-dlp, gallery-dl, ffmpeg) would fail with ENOENT.
@@ -30,6 +32,14 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How often the server is polled while waiting for it to come up.
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
+
+/// How long one navigation to the server is given to produce a document before
+/// it is tried again. A webview that drops a load reports nothing at all, so
+/// the only way to notice is to stop waiting.
+const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How many times the webview is pointed at the server before giving up.
+const NAVIGATION_ATTEMPTS: u32 = 3;
 
 const WINDOW_BACKGROUND: tauri::window::Color = tauri::window::Color(0x0a, 0x0b, 0x0c, 0xff);
 
@@ -58,6 +68,36 @@ impl ServerProcess {
 impl Drop for ServerProcess {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// The last page the webview finished loading, written by the window's own
+/// page-load events.
+///
+/// Without it the shell cannot tell a navigation that produced a document from
+/// one the webview quietly dropped — the failure behind a window that opens
+/// with correct chrome and an empty accessibility tree.
+#[derive(Clone, Default)]
+struct PageLoad(Arc<Mutex<Option<Url>>>);
+
+impl PageLoad {
+    fn set(&self, url: Option<Url>) {
+        match self.0.lock() {
+            Ok(mut guard) => *guard = url,
+            Err(poisoned) => *poisoned.into_inner() = url,
+        }
+    }
+
+    /// Whether the page that finished loading came from `target`'s host and
+    /// port. The path is ignored, because the app routes on its own.
+    fn came_from(&self, target: &Url) -> bool {
+        let guard = match self.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard
+            .as_ref()
+            .is_some_and(|url| url.host_str() == target.host_str() && url.port() == target.port())
     }
 }
 
@@ -231,54 +271,113 @@ fn server_responds(port: u16) -> bool {
     head[..filled].starts_with(b"HTTP/1.")
 }
 
-fn wait_for_server(port: u16, child: &Mutex<Option<Child>>) -> bool {
+/// Whether the server child is gone. No point waiting out a timeout for a
+/// process that has already exited, or that was never managed.
+fn server_died(child: &Mutex<Option<Child>>) -> bool {
+    let Ok(mut guard) = child.lock() else {
+        return true;
+    };
+    guard
+        .as_mut()
+        .is_none_or(|process| matches!(process.try_wait(), Ok(Some(_))))
+}
+
+/// Waits for the server to answer, and says which way it failed: a child that
+/// exited on its own and one that is merely slow need different wording, and
+/// the first is what the user actually hits when the bundle is broken.
+fn wait_for_server(port: u16, child: &Mutex<Option<Child>>) -> Result<(), String> {
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while Instant::now() < deadline {
         if server_responds(port) {
-            return true;
+            return Ok(());
         }
-        // No point waiting out the timeout if the server already died.
-        if let Ok(mut guard) = child.lock()
-            && let Some(process) = guard.as_mut()
-            && matches!(process.try_wait(), Ok(Some(_)))
-        {
-            return false;
+        if server_died(child) {
+            return Err("the bundled server exited before it started listening".into());
         }
         std::thread::sleep(POLL_INTERVAL);
     }
-    false
+    Err(format!(
+        "the bundled server did not answer within {} seconds",
+        STARTUP_TIMEOUT.as_secs()
+    ))
 }
 
-fn open_app_window(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
-    let url = format!("http://127.0.0.1:{port}")
-        .parse()
-        .expect("loopback url is well formed");
+/// Opens the window on a page that ships inside the bundle, before anything
+/// slow has been attempted.
+///
+/// The window used to be created only once the server answered, which left a
+/// cold start with nothing on screen and gave a dropped navigation nowhere to
+/// fall back to: the webview had never loaded a document, and a release build
+/// has no reload button. Loading a local page first also proves the webview
+/// itself works, so a later empty window can only be the navigation.
+fn open_window(app: &tauri::AppHandle) -> tauri::Result<(WebviewWindow, PageLoad, Url)> {
+    let load = PageLoad::default();
+    let watch = load.clone();
 
-    // The window is built only once the server answers. Creating it earlier
-    // would make the webview load a connection-refused page that `show()`
-    // would then reveal.
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Pullbox")
         .inner_size(1100.0, 820.0)
         .min_inner_size(420.0, 600.0)
         .background_color(WINDOW_BACKGROUND)
-        .visible(false)
-        .build()?
-        .show()
+        .on_page_load(move |_window, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                watch.set(Some(payload.url().clone()));
+            }
+        })
+        .build()?;
+
+    let status = window.url()?;
+    Ok((window, load, status))
 }
 
-/// Shown instead of an empty window when the server never came up.
-fn open_error_window(app: &tauri::AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, "startup-error", WebviewUrl::App("index.html".into()))
-        .title("Pullbox")
-        .inner_size(560.0, 420.0)
-        .min_inner_size(420.0, 320.0)
-        .background_color(WINDOW_BACKGROUND)
-        .build()
-        .map(|_| ())
+/// Points the window at the server, then checks that it actually produced a
+/// page, and tries again if it did not.
+fn show_app(
+    window: &WebviewWindow,
+    load: &PageLoad,
+    port: u16,
+    child: &Mutex<Option<Child>>,
+) -> Result<(), String> {
+    let url: Url = format!("http://127.0.0.1:{port}/")
+        .parse()
+        .expect("loopback url is well formed");
+
+    for attempt in 1..=NAVIGATION_ATTEMPTS {
+        load.set(None);
+        window
+            .navigate(url.clone())
+            .map_err(|error| format!("could not point the window at the server: {error}"))?;
+
+        let deadline = Instant::now() + NAVIGATION_TIMEOUT;
+        while Instant::now() < deadline {
+            if load.came_from(&url) {
+                return Ok(());
+            }
+            if server_died(child) {
+                return Err("the server stopped while the window was loading it".into());
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        }
+
+        eprintln!(
+            "pullbox: the window did not load the server (attempt {attempt} of {NAVIGATION_ATTEMPTS})"
+        );
+    }
+
+    Err("the window could not load the server".into())
 }
 
-fn start(app: &tauri::AppHandle) -> Result<(), String> {
+/// Puts the status page back in front of the user with the reason in the
+/// fragment. A blank window that explains nothing is the defect this prevents.
+fn show_failure(window: &WebviewWindow, status: &Url, reason: &str) {
+    let mut url = status.clone();
+    url.set_fragment(Some(reason));
+    if let Err(error) = window.navigate(url) {
+        eprintln!("pullbox: could not show the startup error: {error}");
+    }
+}
+
+fn start(app: &tauri::AppHandle, window: &WebviewWindow, load: &PageLoad) -> Result<(), String> {
     let node = sidecar_node(app).ok_or("the bundled node runtime is missing")?;
     let server_dir = server_dir(app).ok_or("the bundled server resources are missing")?;
     let output_dir =
@@ -302,12 +401,12 @@ fn start(app: &tauri::AppHandle) -> Result<(), String> {
     install_signal_handlers(app);
 
     let process = app.state::<ServerProcess>();
-    if !wait_for_server(port, &process.0) {
+    if let Err(reason) = wait_for_server(port, &process.0) {
         process.shutdown();
-        return Err("the server did not start within 30 seconds".into());
+        return Err(reason);
     }
 
-    open_app_window(app, port).map_err(|error| format!("could not open the window: {error}"))
+    show_app(window, load, port, &process.0)
 }
 
 /// Kills the server child. Tauri's own exit events do not fire for a signal, so
@@ -370,10 +469,31 @@ fn install_signal_handlers(_app: &tauri::AppHandle) {}
 pub fn run() {
     let app = tauri::Builder::default()
         .setup(|app| {
-            if let Err(error) = start(app.handle()) {
-                eprintln!("pullbox: startup failed: {error}");
-                open_error_window(app.handle())?;
+            let (window, load, status) = open_window(app.handle())?;
+            let handle = app.handle().clone();
+
+            // Starting the server has to happen off the main thread: blocking
+            // it here would freeze the window that was just opened, and the
+            // event loop it needs in order to paint has not started yet.
+            let spawned = std::thread::Builder::new()
+                .name("pullbox-startup".into())
+                .spawn({
+                    let window = window.clone();
+                    let status = status.clone();
+                    move || {
+                        if let Err(reason) = start(&handle, &window, &load) {
+                            eprintln!("pullbox: startup failed: {reason}");
+                            show_failure(&window, &status, &reason);
+                        }
+                    }
+                });
+
+            if let Err(error) = spawned {
+                let reason = format!("could not start the startup thread: {error}");
+                eprintln!("pullbox: startup failed: {reason}");
+                show_failure(&window, &status, &reason);
             }
+
             Ok(())
         })
         .build(tauri::generate_context!())
