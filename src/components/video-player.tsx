@@ -25,10 +25,15 @@ import { isAudioFileName } from "@/lib/validate";
 import { useMusicPlayer } from "./music-player";
 
 /** Which registry the id belongs to, which is all that differs between them. */
-export type PlayerKind = "job" | "compress";
+export type PlayerKind = "job" | "compress" | "torrent";
 
 export type PlayerSource = {
   kind: PlayerKind;
+  /**
+   * Everything after the base path. A job and a compression are one id each;
+   * a torrent file is `<infoHash>/files/<token>`, because a finished torrent
+   * is a folder and the thing that plays is one file inside it.
+   */
   id: string;
   title: string;
   /** Carries the extension, which is how a song is told from a video. */
@@ -40,6 +45,7 @@ export type PlayerSource = {
 const BASE_PATHS: Record<PlayerKind, string> = {
   job: "/api/jobs",
   compress: "/api/compress",
+  torrent: "/api/torrent",
 };
 
 /** How long the controls stay up after the pointer stops moving. */
