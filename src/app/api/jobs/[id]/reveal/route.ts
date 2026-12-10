@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(
   _request: Request,
-  context: RouteContext<"/api/jobs/[id]/reveal">
+  context: RouteContext<"/api/jobs/[id]/reveal">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -20,7 +20,7 @@ export async function POST(
   if (!opened) {
     return NextResponse.json(
       { error: "That file is not on disk any more." },
-      { status: 404 }
+      { status: 404 },
     );
   }
 

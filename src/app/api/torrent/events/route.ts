@@ -43,7 +43,9 @@ export async function GET(request: Request) {
       const send = (payload: Snapshot | { error: string; status: number }) => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(payload)}\n\n`),
+          );
         } catch {
           close();
         }

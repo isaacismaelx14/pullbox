@@ -89,7 +89,8 @@ const NOTES: Record<CodecFamily, Record<PresetId, string>> = {
   },
   av1: {
     same: "Barely any saving. AV1 already beats H.265 at this bitrate.",
-    smaller: "Some saving, paid for with quality this source did not need to lose.",
+    smaller:
+      "Some saving, paid for with quality this source did not need to lose.",
     smallest: "Real loss for a modest saving. Rarely worth it on AV1.",
   },
 };
@@ -156,7 +157,7 @@ export function isPercent(value: unknown): value is number {
 export function estimateBytes(
   analysis: Analysis,
   percent: number,
-  seconds: number
+  seconds: number,
 ): number | null {
   if (analysis.bitrate <= 0 || seconds <= 0) return null;
   const video = analysis.bitrate * (percent / 100);

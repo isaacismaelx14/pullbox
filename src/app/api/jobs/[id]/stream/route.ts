@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(
   request: Request,
-  context: RouteContext<"/api/jobs/[id]/stream">
+  context: RouteContext<"/api/jobs/[id]/stream">,
 ) {
   await ensureReady();
   const { id } = await context.params;

@@ -42,11 +42,10 @@ export async function POST(request: Request) {
     const reason = metaOk
       ? "Could not read that link."
       : (meta as Error).message;
-    const galleryReason =
-      gallery && !itemsOk ? (items as Error).message : null;
+    const galleryReason = gallery && !itemsOk ? (items as Error).message : null;
     return NextResponse.json(
       { error: galleryReason ?? reason },
-      { status: 502 }
+      { status: 502 },
     );
   }
 

@@ -14,7 +14,7 @@ const TERMINAL: CompressStatus[] = ["done", "error", "ready"];
 
 export async function GET(
   request: Request,
-  context: RouteContext<"/api/compress/[id]/events">
+  context: RouteContext<"/api/compress/[id]/events">,
 ) {
   await ensureCompressReady();
   const { id } = await context.params;
@@ -47,7 +47,9 @@ export async function GET(
       const send = (view: CompressJobView) => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(view)}\n\n`));
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(view)}\n\n`),
+          );
         } catch {
           close();
         }

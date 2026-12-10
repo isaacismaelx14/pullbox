@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(
   _request: Request,
-  context: RouteContext<"/api/jobs/[id]/playback">
+  context: RouteContext<"/api/jobs/[id]/playback">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -20,7 +20,7 @@ export async function GET(
   if (!job || job.status !== "done" || !job.filePath) {
     return NextResponse.json(
       { error: "That file is not ready." },
-      { status: 404 }
+      { status: 404 },
     );
   }
 

@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { FFMPEG_BIN, FFPROBE_BIN } from "./compress";
-import { DOWNLOAD_ROOT, getJob, listJobs, type Job, type MusicTags } from "./jobs";
+import {
+  DOWNLOAD_ROOT,
+  getJob,
+  listJobs,
+  type Job,
+  type MusicTags,
+} from "./jobs";
 import { AUDIO_EXTENSIONS } from "@/lib/validate";
 
 const FFPROBE_TIMEOUT_MS = 20_000;
@@ -98,7 +104,7 @@ export function isAudioFile(fileName: string | null): boolean {
  */
 export function trackCapability(
   fileName: string | null,
-  hasCover: boolean
+  hasCover: boolean,
 ): TagCapability {
   const base = tagCapability(fileName);
   if (!base.tags || base.cover || !hasCover) return base;
@@ -106,7 +112,12 @@ export function trackCapability(
   return {
     tags: false,
     cover: false,
-    note: `This ${path.extname(fileName ?? "").replace(".", "").toUpperCase() || "file"} already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits.`,
+    note: `This ${
+      path
+        .extname(fileName ?? "")
+        .replace(".", "")
+        .toUpperCase() || "file"
+    } already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits.`,
   };
 }
 
@@ -149,7 +160,7 @@ function cleanTagValue(raw: unknown): string | null {
  * the editor means.
  */
 export function parseTagPatch(
-  raw: unknown
+  raw: unknown,
 ): { tags: AudioTags } | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { error: "Malformed request." };
@@ -190,10 +201,7 @@ type ProbeStream = {
 };
 
 /** Tag keys differ per container; the value we want does not. */
-function pick(
-  tags: Record<string, string>,
-  ...keys: string[]
-): string | null {
+function pick(tags: Record<string, string>, ...keys: string[]): string | null {
   for (const key of keys) {
     const value = cleanTagValue(tags[key]);
     if (value !== null) return value;
@@ -217,7 +225,7 @@ export async function readAudioFacts(filePath: string): Promise<AudioFacts> {
       "--",
       filePath,
     ],
-    FFPROBE_TIMEOUT_MS
+    FFPROBE_TIMEOUT_MS,
   );
 
   let parsed: {
@@ -250,7 +258,7 @@ export async function readAudioFacts(filePath: string): Promise<AudioFacts> {
   const hasCover = streams.some(
     (stream) =>
       stream.disposition?.attached_pic === 1 ||
-      (stream.codec_type === "video" && isCoverCodec(stream.codec_name))
+      (stream.codec_type === "video" && isCoverCodec(stream.codec_name)),
   );
 
   const duration = Number(parsed.format?.duration);
@@ -265,7 +273,8 @@ export async function readAudioFacts(filePath: string): Promise<AudioFacts> {
       genre: pick(lower, "genre", "ignr"),
     },
     hasCover,
-    durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : null,
+    durationSeconds:
+      Number.isFinite(duration) && duration > 0 ? duration : null,
   };
 }
 
@@ -304,7 +313,7 @@ export async function readCover(filePath: string): Promise<CoverImage | null> {
         "image2pipe",
         "-",
       ],
-      FFMPEG_TIMEOUT_MS
+      FFMPEG_TIMEOUT_MS,
     );
   } catch {
     return null;
@@ -348,9 +357,7 @@ const TAG_KEYS: Record<keyof AudioTags, string> = {
 };
 
 export type CoverChange =
-  | { kind: "keep" }
-  | { kind: "remove" }
-  | { kind: "replace"; bytes: Buffer };
+  { kind: "keep" } | { kind: "remove" } | { kind: "replace"; bytes: Buffer };
 
 /**
  * Tags are not editable in place: every one of these containers needs the
@@ -370,9 +377,7 @@ export async function writeAudioTags(input: {
     throw new Error(capability.note ?? "This file cannot hold tags.");
   }
   if (input.cover.kind === "replace" && !capability.cover) {
-    throw new Error(
-      capability.note ?? "This file cannot hold cover art."
-    );
+    throw new Error(capability.note ?? "This file cannot hold cover art.");
   }
 
   const extension = path.extname(input.filePath).toLowerCase();
@@ -397,7 +402,7 @@ export async function writeAudioTags(input: {
   if (keepCover && !capability.cover) {
     throw new Error(
       trackCapability(input.fileName, true).note ??
-        "This file has a cover that cannot survive a re-tag."
+        "This file has a cover that cannot survive a re-tag.",
     );
   }
 
@@ -441,7 +446,9 @@ export async function writeAudioTags(input: {
     // is never a candidate for deletion, on any path through here.
     await fs.rm(target, { force: true }).catch(() => {});
     throw error instanceof Error
-      ? new Error(firstUsefulLine(error.message) ?? "Could not save those tags.")
+      ? new Error(
+          firstUsefulLine(error.message) ?? "Could not save those tags.",
+        )
       : new Error("Could not save those tags.");
   } finally {
     if (coverPath) await fs.rm(coverPath, { force: true }).catch(() => {});
@@ -484,7 +491,7 @@ export type MusicTrack = {
  * request sends is ever joined into a path.
  */
 export async function resolveTrack(
-  id: string
+  id: string,
 ): Promise<{ job: Job; filePath: string } | null> {
   const job = getJob(id);
   if (!job?.filePath || job.status !== "done") return null;
@@ -509,7 +516,9 @@ type CacheEntry = { key: string; facts: AudioFacts };
 const MAX_CACHED_FILES = 2000;
 
 const factsCache: Map<string, CacheEntry> = ((
-  globalThis as typeof globalThis & { __pullboxTagCache?: Map<string, CacheEntry> }
+  globalThis as typeof globalThis & {
+    __pullboxTagCache?: Map<string, CacheEntry>;
+  }
 ).__pullboxTagCache ??= new Map());
 
 /**
@@ -553,7 +562,7 @@ export function forgetCachedFacts(filePath: string): void {
  */
 export async function listTracks(): Promise<MusicTrack[]> {
   const candidates = listJobs().filter(
-    (job) => job.status === "done" && isAudioFile(job.fileName)
+    (job) => job.status === "done" && isAudioFile(job.fileName),
   );
 
   const tracks = await Promise.all(
@@ -577,7 +586,7 @@ export async function listTracks(): Promise<MusicTrack[]> {
         capability: trackCapability(view.fileName, facts?.hasCover ?? false),
         createdAt: view.createdAt,
       };
-    })
+    }),
   );
 
   return tracks.filter((track): track is MusicTrack => track !== null);
@@ -588,8 +597,7 @@ export async function describeTrack(id: string): Promise<MusicTrack | null> {
   if (!resolved) return null;
 
   const facts = await cachedFacts(resolved.filePath).catch(() => null);
-  const fileName =
-    resolved.job.fileName ?? path.basename(resolved.filePath);
+  const fileName = resolved.job.fileName ?? path.basename(resolved.filePath);
 
   return {
     id,
@@ -650,7 +658,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<Buffer> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error(`${path.basename(bin)} is not installed or not on PATH.`)
-          : err
+          : err,
       );
     });
 

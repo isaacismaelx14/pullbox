@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (!contentType.startsWith("video/")) {
     return NextResponse.json(
       { error: "That is not a video file." },
-      { status: 415 }
+      { status: 415 },
     );
   }
 
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
       { error: "That file is over the 4 GB limit." },
-      { status: 413 }
+      { status: 413 },
     );
   }
 
@@ -77,10 +77,9 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(
       {
-        error:
-          err instanceof Error ? err.message : "Could not read that file.",
+        error: err instanceof Error ? err.message : "Could not read that file.",
       },
-      { status: 400 }
+      { status: 400 },
     );
   }
 }

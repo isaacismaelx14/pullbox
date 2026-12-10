@@ -27,7 +27,10 @@ export const COMPRESS_ROOT =
     ? configuredDir
     : path.join(process.cwd(), ".compressed");
 
-const INDEX_FILE = path.join(/* turbopackIgnore: true */ COMPRESS_ROOT, "index.json");
+const INDEX_FILE = path.join(
+  /* turbopackIgnore: true */ COMPRESS_ROOT,
+  "index.json",
+);
 
 /** A local tool, but an unbounded write is still an unbounded write. */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
@@ -42,12 +45,7 @@ const MAX_CONCURRENT = 1;
  */
 
 export type CompressStatus =
-  | "uploading"
-  | "analyzing"
-  | "ready"
-  | "encoding"
-  | "done"
-  | "error";
+  "uploading" | "analyzing" | "ready" | "encoding" | "done" | "error";
 
 export type CompressSettings = {
   /** Share of the source bitrate to target, 10-100. */
@@ -249,7 +247,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error(`${bin} is not installed or not on PATH.`)
-          : err
+          : err,
       );
     });
     child.on("close", (code) => {
@@ -281,7 +279,7 @@ type ProbeStream = Record<string, unknown>;
 /** Metadata only. ffprobe never writes. */
 export async function analyze(
   filePath: string,
-  sizeBytes: number
+  sizeBytes: number,
 ): Promise<Analysis> {
   const raw = await run(
     FFPROBE_BIN,
@@ -295,7 +293,7 @@ export async function analyze(
       "--",
       filePath,
     ],
-    PROBE_TIMEOUT_MS
+    PROBE_TIMEOUT_MS,
   );
 
   let data: { streams?: unknown; format?: unknown };
@@ -424,7 +422,7 @@ export async function receiveUpload(input: {
     await pipeline(
       Readable.fromWeb(input.body),
       meter,
-      createWriteStream(inputPath)
+      createWriteStream(inputPath),
     );
   } catch (err) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -474,7 +472,7 @@ export async function receiveUpload(input: {
 /** Rejects anything that is not a settings object this encoder can honour. */
 export function parseSettings(
   raw: Record<string, unknown>,
-  analysis: Analysis
+  analysis: Analysis,
 ): CompressSettings | { error: string } {
   const percent = raw.percent;
   if (!isPercent(percent)) {
@@ -513,7 +511,7 @@ export function parseSettings(
 
 export function startCompress(
   job: CompressJob,
-  settings: CompressSettings
+  settings: CompressSettings,
 ): void {
   job.settings = settings;
   job.status = "encoding";
@@ -593,7 +591,7 @@ export function encodeArgs(input: {
    */
   const target = Math.max(
     50_000,
-    Math.round(analysis.bitrate * (settings.percent / 100))
+    Math.round(analysis.bitrate * (settings.percent / 100)),
   );
   args.push("-b:v", String(target));
 

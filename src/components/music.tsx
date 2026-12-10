@@ -52,7 +52,10 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-async function failureOf(response: Response, fallback: string): Promise<string> {
+async function failureOf(
+  response: Response,
+  fallback: string,
+): Promise<string> {
   const body = (await response.json().catch(() => ({}))) as { error?: unknown };
   return typeof body.error === "string" ? body.error : fallback;
 }
@@ -129,10 +132,10 @@ function useLibrary() {
         ? {
             status: "ready",
             tracks: current.tracks.map((track) =>
-              track.id === updated.id ? updated : track
+              track.id === updated.id ? updated : track,
             ),
           }
-        : current
+        : current,
     );
   }, []);
 
@@ -270,7 +273,7 @@ type CoverChange = { url: string } | { file: File } | { remove: true };
  */
 function useTagEditor(
   track: MusicTrack,
-  onSaved: (track: MusicTrack, coverChanged: boolean) => void
+  onSaved: (track: MusicTrack, coverChanged: boolean) => void,
 ) {
   const { relabel, refreshArtwork } = useMusicPlayer();
   const [draft, setDraft] = useState<Draft>(() => toDraft(track.tags));
@@ -310,7 +313,9 @@ function useTagEditor(
         body: JSON.stringify(draft),
       });
       if (!response.ok) {
-        throw new Error(await failureOf(response, "Could not save those tags."));
+        throw new Error(
+          await failureOf(response, "Could not save those tags."),
+        );
       }
       const body = (await response.json()) as { track: MusicTrack };
       accept(body.track, false);
@@ -372,7 +377,7 @@ function useTagEditor(
     setDraft((current) => {
       const guess = parseTrackName(
         current.title || track.jobTitle,
-        current.artist || null
+        current.artist || null,
       );
       const featured = guess.featured.length
         ? ` (feat. ${guess.featured.join(", ")})`
@@ -410,7 +415,8 @@ function useTagEditor(
             ? await fetch(endpoint, {
                 method: "PUT",
                 headers: {
-                  "Content-Type": change.file.type || "application/octet-stream",
+                  "Content-Type":
+                    change.file.type || "application/octet-stream",
                 },
                 body: change.file,
               })
@@ -421,7 +427,9 @@ function useTagEditor(
               });
 
       if (!response.ok) {
-        throw new Error(await failureOf(response, "Could not change the cover."));
+        throw new Error(
+          await failureOf(response, "Could not change the cover."),
+        );
       }
       const body = (await response.json()) as { track: MusicTrack };
       accept(body.track, true);
@@ -680,7 +688,9 @@ function TagEditorSheet({
           className="rounded-control h-10 w-10 shrink-0"
         />
       }
-      footer={<TagEditorActions track={track} editor={editor} formId={formId} />}
+      footer={
+        <TagEditorActions track={track} editor={editor} formId={formId} />
+      }
     >
       <TagEditorFields track={track} editor={editor} formId={formId} />
     </Sheet>
@@ -721,7 +731,7 @@ function TrackRow({
   // it shows the song; the editor still shows what the file really says.
   const parsed = parseTrackName(
     track.tags.title ?? track.jobTitle,
-    track.tags.artist
+    track.tags.artist,
   );
   const heading = parsed.title || track.tags.title || track.jobTitle;
   const billed = track.tags.artist ?? parsed.artist ?? undefined;
@@ -746,7 +756,9 @@ function TrackRow({
         method: "POST",
       });
       if (!response.ok) {
-        throw new Error(await failureOf(response, "Could not open that folder."));
+        throw new Error(
+          await failureOf(response, "Could not open that folder."),
+        );
       }
     } catch (error) {
       setRevealError(messageOf(error, "Could not open that folder."));
@@ -770,7 +782,10 @@ function TrackRow({
         />
 
         <div className="min-w-0 flex-1">
-          <p className="text-ink truncate text-[14px] font-medium" title={heading}>
+          <p
+            className="text-ink truncate text-[14px] font-medium"
+            title={heading}
+          >
             {heading}
           </p>
           <p className="text-muted mt-1 truncate text-[12.5px]">
@@ -859,7 +874,10 @@ function LibrarySkeleton() {
   return (
     <ul className="flex flex-col gap-2.5" aria-busy="true">
       {[0, 1, 2].map((row) => (
-        <li key={row} className="border-line bg-surface rounded-card border p-3.5">
+        <li
+          key={row}
+          className="border-line bg-surface rounded-card border p-3.5"
+        >
           <div className="flex gap-3">
             <Skeleton className="h-14 w-14 shrink-0" />
             <div className="flex flex-1 flex-col gap-2 pt-1">
@@ -945,7 +963,9 @@ export function Music() {
                 library={state.tracks}
                 open={openId === track.id}
                 onToggle={() =>
-                  setOpenId((current) => (current === track.id ? null : track.id))
+                  setOpenId((current) =>
+                    current === track.id ? null : track.id,
+                  )
                 }
                 onSaved={replace}
               />

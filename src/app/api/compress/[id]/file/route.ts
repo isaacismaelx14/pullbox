@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
-  context: RouteContext<"/api/compress/[id]/file">
+  context: RouteContext<"/api/compress/[id]/file">,
 ) {
   await ensureCompressReady();
   const { id } = await context.params;
@@ -41,7 +41,7 @@ export async function GET(
 
   const name = job.outputName ?? path.basename(resolved);
   const stream = Readable.toWeb(
-    createReadStream(resolved)
+    createReadStream(resolved),
   ) as ReadableStream<Uint8Array>;
 
   return new Response(stream, {

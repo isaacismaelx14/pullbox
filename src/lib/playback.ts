@@ -86,7 +86,7 @@ function probeJson(filePath: string): Promise<string> {
         "--",
         filePath,
       ],
-      { stdio: ["ignore", "pipe", "pipe"] }
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
 
     let stdout = "";
@@ -102,7 +102,7 @@ function probeJson(filePath: string): Promise<string> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error(`${FFPROBE_BIN} is not installed or not on PATH.`)
-          : err
+          : err,
       );
     });
     child.on("close", (code) => {
@@ -156,7 +156,7 @@ export async function planPlayback(filePath: string): Promise<PlaybackPlan> {
   const format = (data.format ?? {}) as Record<string, unknown>;
 
   const video = streams.find(
-    (s) => s.codec_type === "video" && !isAttachedPicture(s)
+    (s) => s.codec_type === "video" && !isAttachedPicture(s),
   );
   const audio = streams.find((s) => s.codec_type === "audio");
 
@@ -165,7 +165,8 @@ export async function planPlayback(filePath: string): Promise<PlaybackPlan> {
 
   const videoCodec = stringOrNull(video?.codec_name);
   const audioCodec = stringOrNull(audio?.codec_name);
-  const audioPlayable = audioCodec === null || DIRECT_AUDIO_CODECS.has(audioCodec);
+  const audioPlayable =
+    audioCodec === null || DIRECT_AUDIO_CODECS.has(audioCodec);
 
   // Audio-only files need no help at all when the container is a plain one.
   if (!video) {
@@ -210,7 +211,7 @@ type ByteRange = { start: number; end: number };
  */
 export function parseByteRange(
   header: string | null,
-  size: number
+  size: number,
 ): ByteRange | "unsatisfiable" | null {
   if (!header) return null;
 
@@ -235,7 +236,10 @@ export function parseByteRange(
   return { start, end };
 }
 
-function webStream(filePath: string, range?: ByteRange): ReadableStream<Uint8Array> {
+function webStream(
+  filePath: string,
+  range?: ByteRange,
+): ReadableStream<Uint8Array> {
   const node = range
     ? createReadStream(filePath, { start: range.start, end: range.end })
     : createReadStream(filePath);
@@ -244,7 +248,7 @@ function webStream(filePath: string, range?: ByteRange): ReadableStream<Uint8Arr
 
 async function directResponse(
   request: Request,
-  filePath: string
+  filePath: string,
 ): Promise<Response> {
   let size: number;
   try {
@@ -306,7 +310,7 @@ async function directResponse(
 async function transcodeResponse(
   request: Request,
   filePath: string,
-  plan: PlaybackPlan
+  plan: PlaybackPlan,
 ): Promise<Response> {
   const url = new URL(request.url);
   const segment = url.searchParams.get("seg");
@@ -320,7 +324,7 @@ async function transcodeResponse(
   } catch (error) {
     return new Response(
       error instanceof Error ? error.message : "Could not convert that file.",
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -363,7 +367,7 @@ export function insideRoot(filePath: string, root: string): string | null {
 
 export async function playbackResponse(
   request: Request,
-  filePath: string
+  filePath: string,
 ): Promise<Response> {
   const plan = await planPlayback(filePath);
   return plan.mode === "direct"

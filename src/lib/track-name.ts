@@ -42,7 +42,8 @@ const FEATURE_TITLE = /\s+(?:feat\.?|ft\.?|featuring)\s+/i;
  * Quality markers left bare once their bracket is gone, as in
  * "SEXO NAMA (Audio Oficial) 4K".
  */
-const TRAILING_QUALITY = /(?:\s+(?:4k|8k|hd|uhd|hq|full\s*hd|mv|audio|oficial|official))+$/i;
+const TRAILING_QUALITY =
+  /(?:\s+(?:4k|8k|hd|uhd|hq|full\s*hd|mv|audio|oficial|official))+$/i;
 
 /** Dividers an upload uses between the credit and the song. */
 const DIVIDER = /\s+[-–—]\s+/;
@@ -88,7 +89,10 @@ function fold(value: string): string {
  * them in poisons every search term built from the title.
  */
 function stripPictographs(value: string): string {
-  return value.replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}️]/gu, "");
+  return value.replace(
+    /[\p{Extended_Pictographic}\p{Emoji_Presentation}️]/gu,
+    "",
+  );
 }
 
 function tidy(value: string): string {
@@ -149,7 +153,7 @@ function dropPackaging(value: string): string {
  */
 function splitFeatures(
   credit: string,
-  marker: RegExp
+  marker: RegExp,
 ): { lead: string; featured: string[] } {
   const parts = credit.split(marker).map(tidy).filter(Boolean);
   if (parts.length === 0) return { lead: "", featured: [] };
@@ -165,7 +169,7 @@ function splitFeatures(
  */
 export function parseTrackName(
   raw: string,
-  fallbackArtist?: string | null
+  fallbackArtist?: string | null,
 ): ParsedTrackName {
   const fallback = tidy(fallbackArtist ?? "") || null;
 

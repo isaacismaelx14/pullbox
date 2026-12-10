@@ -73,7 +73,7 @@ export type Snapshot = { status: EngineStatus; torrents: TorrentView[] };
 export class EngineUnavailableError extends Error {
   constructor() {
     super(
-      "The torrent engine is not running. It ships inside the desktop app; in a browser-only dev server start it with `cargo run --bin torrentd` in src-tauri."
+      "The torrent engine is not running. It ships inside the desktop app; in a browser-only dev server start it with `cargo run --bin torrentd` in src-tauri.",
     );
     this.name = "EngineUnavailableError";
   }
@@ -97,14 +97,14 @@ type Method = "GET" | "POST" | "DELETE";
 
 async function call<T>(
   path: string,
-  options: { method?: Method; body?: unknown; timeoutMs?: number } = {}
+  options: { method?: Method; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   if (!engineConfigured()) throw new EngineUnavailableError();
 
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
-    options.timeoutMs ?? READ_TIMEOUT_MS
+    options.timeoutMs ?? READ_TIMEOUT_MS,
   );
 
   try {
@@ -116,7 +116,8 @@ async function call<T>(
           ? {}
           : { "Content-Type": "application/json" }),
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
       cache: "no-store",
     });
@@ -175,7 +176,7 @@ export function add(source: TorrentSource): Promise<TorrentView> {
 
 export function setSharing(
   infoHash: string,
-  sharing: boolean
+  sharing: boolean,
 ): Promise<TorrentView> {
   return call<TorrentView>(`/torrents/${infoHash}/sharing`, {
     method: "POST",
@@ -188,7 +189,7 @@ export function setSharing(
 
 export function setPaused(
   infoHash: string,
-  paused: boolean
+  paused: boolean,
 ): Promise<TorrentView> {
   return call<TorrentView>(`/torrents/${infoHash}/paused`, {
     method: "POST",
@@ -209,8 +210,7 @@ export function setSeedAll(seedAll: boolean): Promise<EngineStatus> {
 /* -------------------------------------------------------------------------- */
 
 export type TorrentSource =
-  | { url: string }
-  | { torrentBase64: string; url?: undefined };
+  { url: string } | { torrentBase64: string; url?: undefined };
 
 /** A v1 info hash is 40 hex characters, or the same 20 bytes in base32. */
 const BTIH = /^urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})$/;
@@ -286,7 +286,7 @@ export function isInfoHash(value: string): boolean {
 
 /** Reads whichever of the two input shapes a request used. */
 export function readSource(
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
 ): TorrentSource | { error: string } {
   if (typeof body.torrentBase64 === "string") {
     const parsed = parseTorrentFile(body.torrentBase64);
@@ -300,7 +300,10 @@ export function readSource(
  * engine simply is not there, and the UI says so in its own words instead of
  * showing a failure.
  */
-export function engineErrorStatus(error: unknown): { error: string; status: number } {
+export function engineErrorStatus(error: unknown): {
+  error: string;
+  status: number;
+} {
   if (error instanceof EngineUnavailableError) {
     return { error: error.message, status: 503 };
   }
@@ -309,7 +312,8 @@ export function engineErrorStatus(error: unknown): { error: string; status: numb
     return { error: error.message, status: error.status === 400 ? 400 : 502 };
   }
   return {
-    error: error instanceof Error ? error.message : "The torrent engine failed.",
+    error:
+      error instanceof Error ? error.message : "The torrent engine failed.",
     status: 502,
   };
 }

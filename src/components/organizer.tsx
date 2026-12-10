@@ -62,7 +62,7 @@ function messageOf(err: unknown): string {
  * the user changes their mind. It is a POST only because it carries overrides.
  */
 async function fetchPlan(
-  overrides: Record<string, OrganizeKind>
+  overrides: Record<string, OrganizeKind>,
 ): Promise<PlanEntry[]> {
   const res = await fetch("/api/organize/plan", {
     method: "POST",
@@ -150,7 +150,11 @@ function EntryRow({
 
         {entry.blocked ? (
           <p className="text-danger mt-1 flex items-start gap-1.5 text-[12px] leading-snug">
-            <WarningCircleIcon size={13} className="mt-px shrink-0" aria-hidden />
+            <WarningCircleIcon
+              size={13}
+              className="mt-px shrink-0"
+              aria-hidden
+            />
             {entry.blocked}
           </p>
         ) : entry.settled ? (
@@ -237,7 +241,7 @@ function FolderGroup({
             onClick={() =>
               onToggleAll(
                 movable.map((entry) => entry.id),
-                picked < movable.length
+                picked < movable.length,
               )
             }
             className="text-muted hover:text-ink rounded-[7px] px-2 py-1 text-[12px] font-medium transition-colors disabled:opacity-45"
@@ -376,7 +380,11 @@ function ReportPanel({
           {failed.length === 0 ? (
             <CheckCircleIcon size={16} weight="fill" className="text-accent" />
           ) : (
-            <WarningCircleIcon size={16} weight="fill" className="text-danger" />
+            <WarningCircleIcon
+              size={16}
+              weight="fill"
+              className="text-danger"
+            />
           )}
           <h2 className="text-ink text-[13.5px] font-semibold">
             {moved.length} moved
@@ -560,9 +568,9 @@ export function Organizer() {
   const chosen = useMemo(
     () =>
       (entries ?? []).filter(
-        (entry) => !entry.blocked && !entry.settled && selected.has(entry.id)
+        (entry) => !entry.blocked && !entry.settled && selected.has(entry.id),
       ),
-    [entries, selected]
+    [entries, selected],
   );
 
   const counts = useMemo(
@@ -577,7 +585,7 @@ export function Organizer() {
           folder: cut === -1 ? sample : sample.slice(0, cut),
         };
       }).filter((group) => group.count > 0),
-    [chosen]
+    [chosen],
   );
 
   async function apply() {

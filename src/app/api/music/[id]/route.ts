@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
-  context: RouteContext<"/api/music/[id]">
+  context: RouteContext<"/api/music/[id]">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -32,7 +32,7 @@ export async function GET(
  */
 export async function PATCH(
   request: Request,
-  context: RouteContext<"/api/music/[id]">
+  context: RouteContext<"/api/music/[id]">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -67,7 +67,7 @@ export async function PATCH(
         error:
           error instanceof Error ? error.message : "Could not save those tags.",
       },
-      { status: 422 }
+      { status: 422 },
     );
   }
 

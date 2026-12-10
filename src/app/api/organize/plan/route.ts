@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   const overrides = parseOverrides(
-    (body as { overrides?: unknown } | null)?.overrides
+    (body as { overrides?: unknown } | null)?.overrides,
   );
 
   try {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error ? err.message : "Could not read the downloads.",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

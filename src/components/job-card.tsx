@@ -51,7 +51,9 @@ function StatusMark({ status }: { status: JobView["status"] }) {
     return <CheckCircleIcon size={16} weight="fill" className="text-accent" />;
   }
   if (status === "error" || status === "canceled") {
-    return <WarningCircleIcon size={16} weight="fill" className="text-danger" />;
+    return (
+      <WarningCircleIcon size={16} weight="fill" className="text-danger" />
+    );
   }
   if (status === "queued") {
     return <ClockIcon size={16} className="text-muted" />;
@@ -72,7 +74,7 @@ function SourceMark({ source }: { source: JobView["source"] }) {
 function useJobActions(
   job: JobView,
   onRemoved: (id: string) => void,
-  onPlayed?: () => void
+  onPlayed?: () => void,
 ) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -106,7 +108,7 @@ function useJobActions(
       }
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Something went wrong."
+        err instanceof Error ? err.message : "Something went wrong.",
       );
     } finally {
       setBusy(false);
@@ -125,7 +127,7 @@ function useJobActions(
       onRemoved(job.id);
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Something went wrong."
+        err instanceof Error ? err.message : "Something went wrong.",
       );
       setBusy(false);
     }
@@ -148,7 +150,7 @@ export function JobCard({
   const { busy, actionError, reveal, remove, play, playable } = useJobActions(
     job,
     onRemoved,
-    onPlayed
+    onPlayed,
   );
 
   const active = job.status === "downloading" || job.status === "processing";
@@ -190,7 +192,8 @@ export function JobCard({
             <span>{LABELS[job.status]}</span>
             {job.clip ? (
               <span className="font-mono">
-                {formatDuration(job.clip.start)} to {formatDuration(job.clip.end)}
+                {formatDuration(job.clip.start)} to{" "}
+                {formatDuration(job.clip.end)}
               </span>
             ) : null}
             {job.status === "done" && job.fileSize ? (
@@ -220,7 +223,9 @@ export function JobCard({
       ) : null}
 
       {job.status === "error" && job.error ? (
-        <p className="text-danger mt-2.5 text-[13px] leading-snug">{job.error}</p>
+        <p className="text-danger mt-2.5 text-[13px] leading-snug">
+          {job.error}
+        </p>
       ) : null}
 
       {actionError ? (
@@ -288,7 +293,7 @@ export function JobTile({
   const { busy, actionError, reveal, remove, play, playable } = useJobActions(
     job,
     onRemoved,
-    onPlayed
+    onPlayed,
   );
   const active = job.status === "downloading" || job.status === "processing";
 

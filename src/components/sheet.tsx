@@ -57,7 +57,7 @@ export function Sheet({
       // Tab must not wander into the list underneath, which is still in the
       // document and still focusable.
       const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
       if (!focusable || focusable.length === 0) return;
 

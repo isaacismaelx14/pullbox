@@ -14,7 +14,7 @@ const TERMINAL: JobStatus[] = ["done", "error", "canceled"];
 
 export async function GET(
   request: Request,
-  context: RouteContext<"/api/jobs/[id]/events">
+  context: RouteContext<"/api/jobs/[id]/events">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -47,7 +47,9 @@ export async function GET(
       const send = (view: JobView) => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(view)}\n\n`));
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(view)}\n\n`),
+          );
         } catch {
           close();
         }

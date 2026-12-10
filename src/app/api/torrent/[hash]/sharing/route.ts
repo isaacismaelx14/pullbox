@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(
   request: Request,
-  context: RouteContext<"/api/torrent/[hash]/sharing">
+  context: RouteContext<"/api/torrent/[hash]/sharing">,
 ) {
   const { hash } = await context.params;
   if (!isInfoHash(hash)) {
@@ -31,7 +31,7 @@ export async function POST(
   if (typeof body.sharing !== "boolean") {
     return NextResponse.json(
       { error: "sharing has to be true or false." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

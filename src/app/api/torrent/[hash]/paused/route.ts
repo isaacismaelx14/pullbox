@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(
   request: Request,
-  context: RouteContext<"/api/torrent/[hash]/paused">
+  context: RouteContext<"/api/torrent/[hash]/paused">,
 ) {
   const { hash } = await context.params;
   if (!isInfoHash(hash)) {
@@ -23,7 +23,7 @@ export async function POST(
   if (typeof body.paused !== "boolean") {
     return NextResponse.json(
       { error: "paused has to be true or false." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

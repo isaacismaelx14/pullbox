@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(
   request: Request,
-  context: RouteContext<"/api/compress/[id]/stream">
+  context: RouteContext<"/api/compress/[id]/stream">,
 ) {
   await ensureCompressReady();
   const { id } = await context.params;

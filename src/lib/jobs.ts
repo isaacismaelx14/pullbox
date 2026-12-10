@@ -31,7 +31,10 @@ export const RETENTION_ENABLED = !(
 );
 
 /** Everything the registry knows lives here, so a restart can pick it back up. */
-const INDEX_FILE = path.join(/* turbopackIgnore: true */ DOWNLOAD_ROOT, "index.json");
+const INDEX_FILE = path.join(
+  /* turbopackIgnore: true */ DOWNLOAD_ROOT,
+  "index.json",
+);
 
 /**
  * YouTube intermittently answers "Please sign in" to unauthenticated clients.
@@ -66,12 +69,7 @@ const JOB_TIMEOUT_MS = 30 * 60 * 1000;
 const JOB_RETENTION_MS = 6 * 60 * 60 * 1000;
 
 export type JobStatus =
-  | "queued"
-  | "downloading"
-  | "processing"
-  | "done"
-  | "error"
-  | "canceled";
+  "queued" | "downloading" | "processing" | "done" | "error" | "canceled";
 
 /**
  * What the source said the recording is, as opposed to what the video is
@@ -249,7 +247,7 @@ async function persist(): Promise<boolean> {
  */
 export async function relocateJobFile(
   id: string,
-  nextPath: string
+  nextPath: string,
 ): Promise<boolean> {
   const job = registry.jobs.get(id);
   if (!job) return false;
@@ -543,7 +541,7 @@ function numberOrNull(raw: string): number | null {
 /** Runs yt-dlp in metadata-only mode. Never writes to disk. */
 export async function probe(
   url: string,
-  source: Source | null
+  source: Source | null,
 ): Promise<{
   title: string;
   thumbnail: string | null;
@@ -559,7 +557,7 @@ export async function probe(
   const raw = await run(
     YTDLP_BIN,
     ["-J", "--no-playlist", "--no-warnings", ...authArgs(), "--", url],
-    30_000
+    30_000,
   );
 
   let data: Record<string, unknown>;
@@ -610,7 +608,7 @@ function isAppleNativeCodec(vcodec: string): boolean {
  */
 function videoHeights(
   raw: unknown,
-  preferH264: boolean
+  preferH264: boolean,
 ): {
   heights: number[];
   appleNative: number[];
@@ -626,7 +624,7 @@ function videoHeights(
    */
   function wins(
     candidate: { rate: number; vcodec: string },
-    current: { rate: number; vcodec: string }
+    current: { rate: number; vcodec: string },
   ): boolean {
     if (preferH264) {
       const candidateNative = isAppleNativeCodec(candidate.vcodec);
@@ -656,12 +654,13 @@ function videoHeights(
 
     const key = Math.round(height);
     const current = best.get(key);
-    if (!current || wins({ rate, vcodec }, current)) best.set(key, { rate, vcodec });
+    if (!current || wins({ rate, vcodec }, current))
+      best.set(key, { rate, vcodec });
   }
 
   const heights = [...best.keys()].sort((a, b) => b - a);
   const appleNative = heights.filter((height) =>
-    isAppleNativeCodec(best.get(height)?.vcodec ?? "")
+    isAppleNativeCodec(best.get(height)?.vcodec ?? ""),
   );
 
   return { heights, appleNative };
@@ -684,7 +683,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error("yt-dlp is not installed or not on PATH.")
-          : err
+          : err,
       );
     });
     child.on("close", (code) => {
@@ -863,7 +862,7 @@ async function execute(job: Job) {
       args.push(
         "--download-sections",
         `*${job.clip.start}-${job.clip.end}`,
-        "--force-keyframes-at-cuts"
+        "--force-keyframes-at-cuts",
       );
     }
 
@@ -1004,7 +1003,7 @@ function handleLine(job: Job, line: string) {
 function bundleIntoZip(
   from: string,
   into: string,
-  title: string
+  title: string,
 ): Promise<boolean> {
   const target = path.join(into, `${safeFilename(title, "items")}.zip`);
   return new Promise((resolve) => {
@@ -1020,7 +1019,7 @@ function bundleIntoZip(
  * step delete real downloads it had simply failed to look at.
  */
 async function largestFileIn(
-  dir: string
+  dir: string,
 ): Promise<{ path: string; size: number } | null> {
   const entries = await fs.readdir(dir);
 
@@ -1031,7 +1030,8 @@ async function largestFileIn(
     try {
       const stat = await fs.stat(full);
       if (!stat.isFile()) continue;
-      if (!best || stat.size > best.size) best = { path: full, size: stat.size };
+      if (!best || stat.size > best.size)
+        best = { path: full, size: stat.size };
     } catch {
       continue;
     }

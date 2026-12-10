@@ -70,7 +70,11 @@ copyInto(
   path.join(standalone, ".next", "static"),
   "static assets",
 );
-copyInto(path.join(root, "public"), path.join(standalone, "public"), "public folder");
+copyInto(
+  path.join(root, "public"),
+  path.join(standalone, "public"),
+  "public folder",
+);
 
 step("Staging the server as a Tauri resource");
 // Staged under a plain directory name because Tauri's resource matcher walks a

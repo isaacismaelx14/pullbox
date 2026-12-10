@@ -16,9 +16,7 @@ const MAX_MOVES = 500;
  * itself from its own index, so nothing the browser sends is ever treated as a
  * place on disk.
  */
-function parseMoves(
-  raw: unknown
-): { id: string; kind: OrganizeKind }[] | null {
+function parseMoves(raw: unknown): { id: string; kind: OrganizeKind }[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MOVES) {
     return null;
   }
@@ -50,7 +48,7 @@ export async function POST(request: Request) {
   if (!moves) {
     return NextResponse.json(
       { error: "Pick the files to move first." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

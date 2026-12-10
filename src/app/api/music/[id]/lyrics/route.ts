@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(
   _request: Request,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
 
@@ -25,7 +25,7 @@ export async function GET(
   // The tag usually holds the upload's name; LRCLIB matches songs.
   const parsed = parseTrackName(
     track.tags.title ?? track.jobTitle,
-    track.tags.artist
+    track.tags.artist,
   );
 
   const lyrics = await findLyrics({
@@ -38,6 +38,6 @@ export async function GET(
   // Not finding words is an ordinary answer, not a failure.
   return NextResponse.json(
     { lyrics },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

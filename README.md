@@ -74,14 +74,14 @@ Neither source delivers lossless audio. YouTube serves Opus or AAC, typically
 around 130 kbps. That is the ceiling, and no conversion afterwards recovers what
 the encoder already discarded.
 
-| Choice       | What happens                                    | Use it when                                  |
-| ------------ | ----------------------------------------------- | -------------------------------------------- |
-| **MP3**      | Re-encodes to MP3 V0                            | You need a file that plays on anything        |
-| **WAV**      | Decodes to uncompressed PCM                     | You are importing into an editor or DAW       |
-| **Original** | Keeps the delivered stream, no re-encode        | You want the highest fidelity available       |
+| Choice       | What happens                             | Use it when                             |
+| ------------ | ---------------------------------------- | --------------------------------------- |
+| **MP3**      | Re-encodes to MP3 V0                     | You need a file that plays on anything  |
+| **WAV**      | Decodes to uncompressed PCM              | You are importing into an editor or DAW |
+| **Original** | Keeps the delivered stream, no re-encode | You want the highest fidelity available |
 
 MP3 is a second lossy generation stacked on an already lossy source, so it is
-the *lowest* fidelity of the three despite being the most familiar. WAV does not
+the _lowest_ fidelity of the three despite being the most familiar. WAV does not
 add detail either: a 12 second clip arrives as roughly 190 KB of Opus and leaves
 as a 2.3 MB PCM file at 1536 kbps holding the same information. It is worth
 choosing when you want to avoid a re-encode while editing, not because it sounds
@@ -93,7 +93,7 @@ YouTube ships the same resolution several times over, in different codecs. One
 1080p video offered six renditions ranging from 1.3 Mbps AV1 to 5 Mbps AVC1.
 
 yt-dlp's default sort ranks codec above bitrate and prefers AV1, and AV1 is the
-most efficient codec on the list, so the default always lands on the *smallest*
+most efficient codec on the list, so the default always lands on the _smallest_
 file at a given resolution. A control labelled "Best" that reliably picks the
 lightest rendition is lying, so these downloads pass `-S res,br`: resolution
 first, then bitrate.
@@ -107,11 +107,11 @@ choke on AV1. The cost is roughly double the file size.
 
 ## Configuration
 
-| Variable                        | Default        | Purpose                          |
-| ------------------------------- | -------------- | -------------------------------- |
-| `PULLBOX_YTDLP`                 | `yt-dlp`       | Path to the yt-dlp binary        |
-| `PULLBOX_OUTPUT_DIR`            | `./.downloads` | Where finished files are written |
-| `PULLBOX_COOKIES_FROM_BROWSER`  | unset          | Browser profile to read cookies from |
+| Variable                       | Default        | Purpose                              |
+| ------------------------------ | -------------- | ------------------------------------ |
+| `PULLBOX_YTDLP`                | `yt-dlp`       | Path to the yt-dlp binary            |
+| `PULLBOX_OUTPUT_DIR`           | `./.downloads` | Where finished files are written     |
+| `PULLBOX_COOKIES_FROM_BROWSER` | unset          | Browser profile to read cookies from |
 
 Finished files are written to a per-job folder under the output directory and
 swept after six hours.

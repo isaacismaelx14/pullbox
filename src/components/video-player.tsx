@@ -85,7 +85,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       pauseMusic();
       setSource(next);
     },
-    [playTrack, pauseMusic]
+    [playTrack, pauseMusic],
   );
   const close = useCallback(() => setSource(null), []);
 
@@ -180,7 +180,7 @@ function Viewer({
     if (!video) return;
     video.currentTime = Math.max(
       0,
-      Math.min(video.duration || 0, video.currentTime + delta)
+      Math.min(video.duration || 0, video.currentTime + delta),
     );
   }, []);
 
@@ -320,7 +320,7 @@ function Viewer({
         }}
         onError={() =>
           setError(
-            "This file could not be played here. Open it in your own player instead."
+            "This file could not be played here. Open it in your own player instead.",
           )
         }
         className="pointer-events-none absolute inset-0 size-full object-contain"
@@ -392,10 +392,7 @@ function Viewer({
           />
 
           <div className="mt-3 flex items-center gap-1">
-            <ViewerButton
-              label={playing ? "Pause" : "Play"}
-              onClick={toggle}
-            >
+            <ViewerButton label={playing ? "Pause" : "Play"} onClick={toggle}>
               {playing ? (
                 <PauseIcon size={18} weight="fill" />
               ) : (

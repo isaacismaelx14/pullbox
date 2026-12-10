@@ -60,7 +60,7 @@ function send(url: string, accept: string): Promise<Response> {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       redirect: "follow",
       cache: "no-store",
-    })
+    }),
   );
 }
 
@@ -135,7 +135,7 @@ function text(value: unknown): string | null {
 function bestRelease(releases: RawRelease[] | undefined): RawRelease | null {
   if (!Array.isArray(releases) || releases.length === 0) return null;
   const album = releases.find(
-    (release) => release["release-group"]?.["primary-type"] === "Album"
+    (release) => release["release-group"]?.["primary-type"] === "Album",
   );
   return album ?? releases[0];
 }
@@ -154,12 +154,14 @@ export async function lookupRecordings(query: {
   if (terms.length === 0) return [];
 
   const url = `${MUSICBRAINZ}/recording?query=${encodeURIComponent(
-    terms.join(" AND ")
+    terms.join(" AND "),
   )}&fmt=json&limit=8`;
 
   const response = await request(url, "application/json");
   if (response.status === 503) {
-    throw new Error("MusicBrainz is asking us to slow down. Try again shortly.");
+    throw new Error(
+      "MusicBrainz is asking us to slow down. Try again shortly.",
+    );
   }
   if (!response.ok) {
     throw new Error("MusicBrainz did not answer that lookup.");

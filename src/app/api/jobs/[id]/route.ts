@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function DELETE(
   _request: Request,
-  context: RouteContext<"/api/jobs/[id]">
+  context: RouteContext<"/api/jobs/[id]">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -19,7 +19,7 @@ export async function DELETE(
   if (!removed) {
     return NextResponse.json(
       { error: "That download is still running." },
-      { status: 409 }
+      { status: 409 },
     );
   }
 

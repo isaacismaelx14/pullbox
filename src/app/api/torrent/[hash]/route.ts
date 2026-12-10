@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function DELETE(
   _request: Request,
-  context: RouteContext<"/api/torrent/[hash]">
+  context: RouteContext<"/api/torrent/[hash]">,
 ) {
   const { hash } = await context.params;
   if (!isInfoHash(hash)) {

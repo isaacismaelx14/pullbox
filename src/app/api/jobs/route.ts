@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       if (!Number.isInteger(raw) || raw < 1 || raw > 500) {
         return NextResponse.json(
           { error: "That item does not exist in this post." },
-          { status: 400 }
+          { status: 400 },
         );
       }
       seen.add(raw);
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     if (seen.size > 200) {
       return NextResponse.json(
         { error: "That is too many items for one download." },
-        { status: 400 }
+        { status: 400 },
       );
     }
     itemNums = [...seen].sort((a, b) => a - b);
@@ -62,13 +62,13 @@ export async function POST(request: Request) {
     if (start === null || end === null) {
       return NextResponse.json(
         { error: "Use mm:ss or hh:mm:ss for the clip range." },
-        { status: 400 }
+        { status: 400 },
       );
     }
     if (end <= start) {
       return NextResponse.json(
         { error: "The end time has to be after the start time." },
-        { status: 400 }
+        { status: 400 },
       );
     }
     clip = { start, end };
@@ -80,7 +80,8 @@ export async function POST(request: Request) {
     quality,
     itemNums,
     clip,
-    title: typeof body.title === "string" ? body.title.slice(0, 200) : "Untitled",
+    title:
+      typeof body.title === "string" ? body.title.slice(0, 200) : "Untitled",
     thumbnail: typeof body.thumbnail === "string" ? body.thumbnail : null,
   });
 

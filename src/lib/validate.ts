@@ -64,7 +64,11 @@ function classifyHost(host: string): Source | null {
   if (/^[a-z]{2,3}\.pinterest\.com$/.test(h)) {
     return "pinterest";
   }
-  if (h === "instagram.com" || h === "instagr.am" || h.endsWith(".instagram.com")) {
+  if (
+    h === "instagram.com" ||
+    h === "instagr.am" ||
+    h.endsWith(".instagram.com")
+  ) {
     return "instagram";
   }
   // vm. and vt. are TikTok's own short domains: unlike t.co they only ever
@@ -86,7 +90,7 @@ function classifyHost(host: string): Source | null {
 }
 
 export function parseSourceUrl(
-  raw: unknown
+  raw: unknown,
 ): { url: string; source: Source } | { error: string } {
   if (typeof raw !== "string" || raw.trim().length === 0) {
     return { error: "Paste a link first." };
@@ -174,8 +178,11 @@ export function isQuality(value: unknown): value is Quality {
   return parseHeight(value) !== null;
 }
 
-export function formatDuration(totalSeconds: number | null | undefined): string {
-  if (typeof totalSeconds !== "number" || !Number.isFinite(totalSeconds)) return "";
+export function formatDuration(
+  totalSeconds: number | null | undefined,
+): string {
+  if (typeof totalSeconds !== "number" || !Number.isFinite(totalSeconds))
+    return "";
   const seconds = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -185,7 +192,8 @@ export function formatDuration(totalSeconds: number | null | undefined): string 
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
-  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "";
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0)
+    return "";
   const units = ["B", "KB", "MB", "GB"];
   let value = bytes;
   let unit = 0;

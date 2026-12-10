@@ -17,12 +17,7 @@ import { formatDuration } from "./validate";
 /* -------------------------------------------------------------------------- */
 
 export type OrganizeKind =
-  | "music"
-  | "movie"
-  | "video"
-  | "image"
-  | "archive"
-  | "other";
+  "music" | "movie" | "video" | "image" | "archive" | "other";
 
 export const ORGANIZE_KINDS: readonly OrganizeKind[] = [
   "music",
@@ -170,7 +165,7 @@ function probeJson(filePath: string): Promise<string> {
         "--",
         filePath,
       ],
-      { stdio: ["ignore", "pipe", "pipe"] }
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
 
     let stdout = "";
@@ -186,7 +181,7 @@ function probeJson(filePath: string): Promise<string> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error(`${FFPROBE_BIN} is not installed or not on PATH.`)
-          : err
+          : err,
       );
     });
     child.on("close", (code) => {
@@ -240,7 +235,7 @@ export async function classify(filePath: string): Promise<Classification> {
 
   const formatName = stringOrNull(parsed.format?.format_name) ?? "";
   const audio = streams.filter(
-    (stream) => stringOrNull(stream.codec_type) === "audio"
+    (stream) => stringOrNull(stream.codec_type) === "audio",
   );
 
   /**
@@ -250,7 +245,7 @@ export async function classify(filePath: string): Promise<Classification> {
   const video = streams.filter(
     (stream) =>
       stringOrNull(stream.codec_type) === "video" &&
-      stream.disposition?.attached_pic !== 1
+      stream.disposition?.attached_pic !== 1,
   );
 
   const duration =
@@ -317,7 +312,7 @@ export async function classify(filePath: string): Promise<Classification> {
 function organizedRoot(): string {
   return path.join(
     /* turbopackIgnore: true */ DOWNLOAD_ROOT,
-    ORGANIZED_DIR_NAME
+    ORGANIZED_DIR_NAME,
   );
 }
 
@@ -350,7 +345,7 @@ async function isFile(target: string): Promise<boolean> {
 async function freeName(
   dir: string,
   fileName: string,
-  reserved: Set<string>
+  reserved: Set<string>,
 ): Promise<string> {
   const extension = path.extname(fileName);
   const stem = path.basename(fileName, extension);
@@ -383,7 +378,7 @@ function organizableJobs(): Job[] {
 async function planOne(
   job: Job,
   overrides: Record<string, OrganizeKind>,
-  reserved: Map<string, Set<string>>
+  reserved: Map<string, Set<string>>,
 ): Promise<PlanEntry> {
   const filePath = job.filePath as string;
   const base = {
@@ -457,7 +452,7 @@ async function planOne(
 }
 
 export async function planOrganize(
-  overrides: Record<string, OrganizeKind> = {}
+  overrides: Record<string, OrganizeKind> = {},
 ): Promise<PlanEntry[]> {
   const reserved = new Map<string, Set<string>>();
   const entries: PlanEntry[] = [];
@@ -531,10 +526,7 @@ function messageOf(err: unknown): string {
  * that write fails the file goes back where it came from rather than being left
  * somewhere only the filesystem knows about.
  */
-async function moveOne(
-  id: string,
-  kind: OrganizeKind
-): Promise<MoveResult> {
+async function moveOne(id: string, kind: OrganizeKind): Promise<MoveResult> {
   const job = getJob(id);
   if (!job || job.status !== "done" || !job.filePath) {
     return {
@@ -586,7 +578,7 @@ async function moveOne(
     await fs.mkdir(destinationDir, { recursive: true });
     target = path.join(
       destinationDir,
-      await freeName(destinationDir, path.basename(source), new Set())
+      await freeName(destinationDir, path.basename(source), new Set()),
     );
   } catch (err) {
     return {
@@ -665,7 +657,7 @@ async function moveOne(
  * resolved. One failure does not stop the rest, and every outcome is reported.
  */
 export async function applyOrganize(
-  requests: { id: string; kind: OrganizeKind }[]
+  requests: { id: string; kind: OrganizeKind }[],
 ): Promise<MoveResult[]> {
   const results: MoveResult[] = [];
   const seen = new Set<string>();

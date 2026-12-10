@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 /** Starts the encode. Every number in the body is validated here, not trusted. */
 export async function POST(
   request: Request,
-  context: RouteContext<"/api/compress/[id]">
+  context: RouteContext<"/api/compress/[id]">,
 ) {
   await ensureCompressReady();
   const { id } = await context.params;
@@ -26,13 +26,13 @@ export async function POST(
   if (!job.analysis) {
     return NextResponse.json(
       { error: "That file has not been analysed yet." },
-      { status: 409 }
+      { status: 409 },
     );
   }
   if (job.status === "encoding") {
     return NextResponse.json(
       { error: "That file is already being compressed." },
-      { status: 409 }
+      { status: 409 },
     );
   }
 
@@ -54,7 +54,7 @@ export async function POST(
 
 export async function DELETE(
   _request: Request,
-  context: RouteContext<"/api/compress/[id]">
+  context: RouteContext<"/api/compress/[id]">,
 ) {
   await ensureCompressReady();
   const { id } = await context.params;
@@ -67,7 +67,7 @@ export async function DELETE(
   if (!removed) {
     return NextResponse.json(
       { error: "That file is still being compressed." },
-      { status: 409 }
+      { status: 409 },
     );
   }
 

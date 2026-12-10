@@ -79,7 +79,7 @@ const TIMECODE_ERROR = "Minutes and seconds go up to 59.";
 function trimBoundError(
   value: string,
   bound: "start" | "end",
-  duration: number | null
+  duration: number | null,
 ): string | null {
   if (value.trim().length === 0) return null;
   const seconds = parseTimecode(value);
@@ -101,7 +101,10 @@ function analysisStats(analysis: Analysis): Stat[] {
           ? `${analysis.width}×${analysis.height}`
           : "Unknown",
     },
-    { label: "Duration", value: formatDuration(analysis.duration) || "Unknown" },
+    {
+      label: "Duration",
+      value: formatDuration(analysis.duration) || "Unknown",
+    },
     { label: "Size", value: formatBytes(analysis.sizeBytes) || "Unknown" },
     {
       label: "Bitrate",
@@ -119,7 +122,9 @@ export function Compressor() {
    * two can never disagree about which file is on screen. The server owns
    * everything else about it the moment the upload lands.
    */
-  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const [picked, setPicked] = useState<{ file: File; url: string } | null>(
+    null,
+  );
   const [dragging, setDragging] = useState(false);
 
   const { play: openPlayer } = usePlayer();
@@ -290,13 +295,19 @@ export function Compressor() {
     : null;
   const trimEndError = trimOn
     ? (trimBoundError(trimEnd, "end", duration) ??
-      (startSeconds !== null && endSeconds !== null && endSeconds <= startSeconds
+      (startSeconds !== null &&
+      endSeconds !== null &&
+      endSeconds <= startSeconds
         ? "The end time has to be after the start time."
         : null))
     : null;
   const trimReady =
-    trimOn && startSeconds !== null && endSeconds !== null && endSeconds > startSeconds;
-  const trimInvalid = trimOn && (Boolean(trimStartError) || Boolean(trimEndError));
+    trimOn &&
+    startSeconds !== null &&
+    endSeconds !== null &&
+    endSeconds > startSeconds;
+  const trimInvalid =
+    trimOn && (Boolean(trimStartError) || Boolean(trimEndError));
 
   // What the encode will actually cover, which is what every estimate is over.
   const span =
@@ -336,7 +347,8 @@ export function Compressor() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not start compressing.");
+      if (!res.ok)
+        throw new Error(data.error ?? "Could not start compressing.");
       setJob(data.job as CompressJobView);
       watch(job.id);
     } catch (err) {
@@ -413,7 +425,11 @@ export function Compressor() {
             className="bg-canvas block max-h-[52vh] w-full"
           />
           <div className="border-line flex items-center gap-3 border-t px-3.5 py-2.5">
-            <FilmSlateIcon size={16} className="text-muted shrink-0" aria-hidden />
+            <FilmSlateIcon
+              size={16}
+              className="text-muted shrink-0"
+              aria-hidden
+            />
             <p
               className="text-ink min-w-0 flex-1 truncate text-[13.5px]"
               title={picked.file.name}
@@ -678,9 +694,9 @@ export function Compressor() {
               </p>
               <p className="text-muted text-[13px] leading-snug">
                 {formatBytes(job.inputSize)} in, {formatBytes(job.outputSize)}{" "}
-                out. The source is already encoded efficiently enough that
-                H.265 has nothing left to reclaim at this target. The result is
-                still on disk if you want it; otherwise delete it.
+                out. The source is already encoded efficiently enough that H.265
+                has nothing left to reclaim at this target. The result is still
+                on disk if you want it; otherwise delete it.
               </p>
             </div>
           ) : (

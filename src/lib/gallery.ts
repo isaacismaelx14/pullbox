@@ -74,7 +74,7 @@ export async function listItems(url: string): Promise<PostItem[]> {
   const raw = await run(
     GALLERY_BIN,
     ["--dump-json", "--no-download", ...authArgs(), "--", url],
-    45_000
+    45_000,
   );
 
   let parsed: unknown;
@@ -93,14 +93,17 @@ export async function listItems(url: string): Promise<PostItem[]> {
     if (row[0] === -1) {
       const message = (row[1] as { message?: unknown })?.message;
       throw new Error(
-        typeof message === "string" ? message.slice(0, 300) : "Could not read that post."
+        typeof message === "string"
+          ? message.slice(0, 300)
+          : "Could not read that post.",
       );
     }
 
     const meta = row[2];
     if (!meta || typeof meta !== "object") continue;
     const record = meta as Record<string, unknown>;
-    const extension = typeof record.extension === "string" ? record.extension : null;
+    const extension =
+      typeof record.extension === "string" ? record.extension : null;
     if (!extension) continue;
 
     const mediaUrl = typeof row[1] === "string" ? row[1] : null;
@@ -111,7 +114,8 @@ export async function listItems(url: string): Promise<PostItem[]> {
     // A video item's own url is the video, which no <img> can render. Sites
     // that carry a poster frame expose it as display_url, so a video carousel
     // gets real thumbnails instead of a grid of identical placeholders.
-    const poster = typeof record.display_url === "string" ? record.display_url : null;
+    const poster =
+      typeof record.display_url === "string" ? record.display_url : null;
     const still = kind === "image" ? (mediaUrl ?? poster) : (poster ?? null);
 
     items.push({
@@ -135,7 +139,7 @@ export async function listItems(url: string): Promise<PostItem[]> {
 export function downloadArgs(
   url: string,
   nums: number[],
-  dir: string
+  dir: string,
 ): string[] {
   return [
     // gallery-dl takes a comma separated list, so one run fetches the whole
@@ -172,7 +176,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
       reject(
         (err as NodeJS.ErrnoException).code === "ENOENT"
           ? new Error("gallery-dl is not installed or not on PATH.")
-          : err
+          : err,
       );
     });
     child.on("close", (code) => {

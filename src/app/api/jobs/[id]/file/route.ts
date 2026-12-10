@@ -23,7 +23,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export async function GET(
   _request: Request,
-  context: RouteContext<"/api/jobs/[id]/file">
+  context: RouteContext<"/api/jobs/[id]/file">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -52,7 +52,7 @@ export async function GET(
   const name = job.fileName ?? path.basename(resolved);
   const extension = path.extname(resolved).toLowerCase();
   const stream = Readable.toWeb(
-    createReadStream(resolved)
+    createReadStream(resolved),
   ) as ReadableStream<Uint8Array>;
 
   return new Response(stream, {

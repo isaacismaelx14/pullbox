@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (typeof body.seedAll !== "boolean") {
     return NextResponse.json(
       { error: "seedAll has to be true or false." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

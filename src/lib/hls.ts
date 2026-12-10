@@ -70,7 +70,11 @@ const globalRef = globalThis as typeof globalThis & {
 
 function registry(): Registry {
   if (!globalRef.__pullboxHls) {
-    globalRef.__pullboxHls = { sessions: new Map(), sweep: null, exitHooked: false };
+    globalRef.__pullboxHls = {
+      sessions: new Map(),
+      sweep: null,
+      exitHooked: false,
+    };
   }
   return globalRef.__pullboxHls;
 }
@@ -207,8 +211,12 @@ export async function ensureSession(input: {
 
   const child = spawn(
     FFMPEG_BIN,
-    hlsArgs({ filePath: input.filePath, videoBitrateKbps: input.videoBitrateKbps, dir }),
-    { stdio: ["ignore", "ignore", "pipe"] }
+    hlsArgs({
+      filePath: input.filePath,
+      videoBitrateKbps: input.videoBitrateKbps,
+      dir,
+    }),
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
 
   const session: HlsSession = {
@@ -254,7 +262,7 @@ export async function ensureSession(input: {
  */
 export async function readPlaylist(
   session: HlsSession,
-  streamPath: string
+  streamPath: string,
 ): Promise<string> {
   session.lastAccess = Date.now();
   const text = await fs.readFile(path.join(session.dir, PLAYLIST_NAME), "utf8");
@@ -271,7 +279,7 @@ export async function readPlaylist(
 
 export async function readSegment(
   session: HlsSession,
-  name: string
+  name: string,
 ): Promise<ArrayBuffer | null> {
   // The name comes off the wire. Only the shape this module writes is read
   // back, so no traversal can reach past the session directory.
@@ -284,7 +292,7 @@ export async function readSegment(
     // may be larger than the file; the response needs just this file's bytes.
     return buffer.buffer.slice(
       buffer.byteOffset,
-      buffer.byteOffset + buffer.byteLength
+      buffer.byteOffset + buffer.byteLength,
     ) as ArrayBuffer;
   } catch {
     return null;

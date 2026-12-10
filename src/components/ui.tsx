@@ -134,7 +134,9 @@ export function ProgressBar({
         className="bg-accent h-full w-full origin-left rounded-full"
         initial={false}
         animate={{ scaleX: value / 100 }}
-        transition={reduce ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }}
+        transition={
+          reduce ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }
+        }
       />
     </div>
   );

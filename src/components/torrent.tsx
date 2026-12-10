@@ -200,7 +200,9 @@ function TorrentSettingsSheet({
 
 function StateMark({ torrent }: { torrent: TorrentView }) {
   if (torrent.state === "error") {
-    return <WarningCircleIcon size={15} weight="fill" className="text-danger" />;
+    return (
+      <WarningCircleIcon size={15} weight="fill" className="text-danger" />
+    );
   }
   if (torrent.finished) {
     return <CheckCircleIcon size={15} weight="fill" className="text-accent" />;
@@ -234,7 +236,7 @@ function TorrentRow({
       await onAction(action, torrent);
     } catch (problem) {
       setError(
-        problem instanceof Error ? problem.message : "That did not work."
+        problem instanceof Error ? problem.message : "That did not work.",
       );
     } finally {
       setBusy(false);
@@ -517,12 +519,12 @@ export function Torrent() {
     try {
       const data = await post<{ preview: PreviewView }>(
         "/api/torrent/preview",
-        body
+        body,
       );
       setPreview(data.preview);
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "That did not work."
+        error instanceof Error ? error.message : "That did not work.",
       );
     } finally {
       setPending(false);
@@ -565,7 +567,7 @@ export function Torrent() {
       if (fileRef.current) fileRef.current.value = "";
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "That did not work."
+        error instanceof Error ? error.message : "That did not work.",
       );
     } finally {
       setPending(false);
@@ -588,7 +590,7 @@ export function Torrent() {
       `/api/torrent/${torrent.infoHash}/${action}`,
       action === "sharing"
         ? { sharing: !torrent.sharing }
-        : { paused: !torrent.paused }
+        : { paused: !torrent.paused },
     );
   }
 
@@ -598,7 +600,7 @@ export function Torrent() {
       await post("/api/torrent/settings", { seedAll: value });
     } catch (error) {
       setPanelError(
-        error instanceof Error ? error.message : "Could not change that."
+        error instanceof Error ? error.message : "Could not change that.",
       );
     }
   }

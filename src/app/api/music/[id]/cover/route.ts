@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 /** The picture already inside the file. 404 simply means there is none. */
 export async function GET(
   _request: Request,
-  context: RouteContext<"/api/music/[id]/cover">
+  context: RouteContext<"/api/music/[id]/cover">,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -44,13 +44,13 @@ export async function GET(
 /** Raw image bytes from the file picker. */
 export async function PUT(
   request: Request,
-  context: RouteContext<"/api/music/[id]/cover">
+  context: RouteContext<"/api/music/[id]/cover">,
 ) {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
     return NextResponse.json(
       { error: "That image is too large to embed." },
-      { status: 413 }
+      { status: 413 },
     );
   }
 
@@ -58,13 +58,13 @@ export async function PUT(
   if (bytes.length > MAX_COVER_BYTES) {
     return NextResponse.json(
       { error: "That image is too large to embed." },
-      { status: 413 }
+      { status: 413 },
     );
   }
   if (!sniffImageType(bytes)) {
     return NextResponse.json(
       { error: "Covers have to be a JPEG or a PNG." },
-      { status: 415 }
+      { status: 415 },
     );
   }
 
@@ -74,7 +74,7 @@ export async function PUT(
 /** A cover the Cover Art Archive holds, named by the lookup results. */
 export async function POST(
   request: Request,
-  context: RouteContext<"/api/music/[id]/cover">
+  context: RouteContext<"/api/music/[id]/cover">,
 ) {
   let body: Record<string, unknown>;
   try {
@@ -84,7 +84,10 @@ export async function POST(
   }
 
   if (typeof body.url !== "string") {
-    return NextResponse.json({ error: "No cover link given." }, { status: 400 });
+    return NextResponse.json(
+      { error: "No cover link given." },
+      { status: 400 },
+    );
   }
 
   let cover;
@@ -94,9 +97,11 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error ? error.message : "Could not fetch that cover.",
+          error instanceof Error
+            ? error.message
+            : "Could not fetch that cover.",
       },
-      { status: 422 }
+      { status: 422 },
     );
   }
 
@@ -105,7 +110,7 @@ export async function POST(
 
 export async function DELETE(
   _request: Request,
-  context: RouteContext<"/api/music/[id]/cover">
+  context: RouteContext<"/api/music/[id]/cover">,
 ) {
   return apply(context, { kind: "remove" });
 }
@@ -117,7 +122,7 @@ export async function DELETE(
  */
 async function apply(
   context: RouteContext<"/api/music/[id]/cover">,
-  cover: CoverChange
+  cover: CoverChange,
 ) {
   await ensureReady();
   const { id } = await context.params;
@@ -144,7 +149,7 @@ async function apply(
             ? error.message
             : "Could not change that cover.",
       },
-      { status: 422 }
+      { status: 422 },
     );
   }
 

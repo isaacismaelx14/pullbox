@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!track && !artist && !album) {
     return NextResponse.json(
       { error: "Fill in a title or an artist first." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
             ? error.message
             : "The lookup did not come back.",
       },
-      { status: 502 }
+      { status: 502 },
     );
   }
 }

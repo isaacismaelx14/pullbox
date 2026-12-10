@@ -48,7 +48,7 @@ export function toPlayerTrack(track: MusicTrack): PlayerTrack {
   // list it was started from.
   const parsed = parseTrackName(
     track.tags.title ?? track.jobTitle,
-    track.tags.artist
+    track.tags.artist,
   );
   return {
     id: track.id,
@@ -66,10 +66,7 @@ type MusicPlayerApi = {
    * Re-labels a loaded track. The bar holds the names it was handed when
    * playback started, so saving tags left it showing the old ones.
    */
-  relabel: (
-    id: string,
-    next: { title: string; artist: string | null }
-  ) => void;
+  relabel: (id: string, next: { title: string; artist: string | null }) => void;
   /** Fetches the artwork again, after the file's cover is replaced. */
   refreshArtwork: (id: string) => void;
   /** The id now loaded, so a list can mark its own row. */
@@ -109,8 +106,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   const playTrack = useCallback(
     (track: PlayerTrack, nextQueue?: PlayerTrack[]) => {
-      const list =
-        nextQueue && nextQueue.length > 0 ? nextQueue : [track];
+      const list = nextQueue && nextQueue.length > 0 ? nextQueue : [track];
       const at = list.findIndex((item) => item.id === track.id);
       setQueue(list);
       setIndex(at >= 0 ? at : 0);
@@ -118,7 +114,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       setPosition(0);
       setDuration(0);
     },
-    []
+    [],
   );
 
   const step = useCallback(
@@ -132,7 +128,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [queue.length]
+    [queue.length],
   );
 
   const close = useCallback(() => {
@@ -150,10 +146,10 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       setQueue((list) =>
         list.some((item) => item.id === id)
           ? list.map((item) => (item.id === id ? { ...item, ...next } : item))
-          : list
+          : list,
       );
     },
-    []
+    [],
   );
 
   const refreshArtwork = useCallback((id: string) => {
@@ -162,9 +158,9 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         ? list.map((item) =>
             item.id === id
               ? { ...item, artworkVersion: (item.artworkVersion ?? 0) + 1 }
-              : item
+              : item,
           )
-        : list
+        : list,
     );
   }, []);
 
@@ -217,7 +213,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
             `/api/music/${current.id}/cover${
               current.artworkVersion ? `?v=${current.artworkVersion}` : ""
             }`,
-            window.location.origin
+            window.location.origin,
           ).toString(),
           sizes: "512x512",
         },
@@ -312,7 +308,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       currentId: current?.id ?? null,
       playing,
     }),
-    [playTrack, pause, relabel, refreshArtwork, current?.id, playing]
+    [playTrack, pause, relabel, refreshArtwork, current?.id, playing],
   );
 
   return (
@@ -372,9 +368,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(event) =>
-          setPosition(event.currentTarget.currentTime)
-        }
+        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
         onLoadedMetadata={(event) => {
           const value = event.currentTarget.duration;
           setDuration(Number.isFinite(value) ? value : 0);
@@ -434,10 +428,7 @@ function MusicBar({
       <Seek position={position} duration={duration} onSeek={onSeek} />
 
       <div className="mx-auto flex h-[68px] max-w-3xl items-center gap-3 px-5 sm:px-8">
-        <Cover
-              key={`${track.id}:${track.artworkVersion ?? 0}`}
-              track={track}
-            />
+        <Cover key={`${track.id}:${track.artworkVersion ?? 0}`} track={track} />
 
         <div className="min-w-0 flex-1">
           <p className="text-ink truncate text-[13.5px] font-medium">
@@ -500,16 +491,16 @@ function MusicBar({
           </IconButton>
 
           <IconButton
-          label={lyricsOpen ? "Hide lyrics" : "Show lyrics"}
-          onClick={onToggleLyrics}
-        >
-          <MicrophoneStageIcon
-            size={16}
-            weight={lyricsOpen ? "fill" : "regular"}
-          />
-        </IconButton>
+            label={lyricsOpen ? "Hide lyrics" : "Show lyrics"}
+            onClick={onToggleLyrics}
+          >
+            <MicrophoneStageIcon
+              size={16}
+              weight={lyricsOpen ? "fill" : "regular"}
+            />
+          </IconButton>
 
-        <IconButton label="Close the player" onClick={onClose}>
+          <IconButton label="Close the player" onClick={onClose}>
             <XIcon size={16} />
           </IconButton>
         </div>
@@ -600,7 +591,7 @@ function LyricsView({
         setState(
           body.lyrics
             ? { status: "ready", lyrics: body.lyrics }
-            : { status: "none" }
+            : { status: "none" },
         );
       })
       .catch(() => {
@@ -647,10 +638,7 @@ function LyricsView({
     // the moment the words came up.
     <div className="bg-canvas fixed inset-0 bottom-[var(--player-h)] z-40 flex flex-col motion-safe:animate-[viewer-in_220ms_cubic-bezier(0.16,1,0.3,1)]">
       <header className="border-line flex items-center gap-3 border-b px-5 py-4">
-        <Cover
-          key={`${track.id}:${track.artworkVersion ?? 0}`}
-          track={track}
-        />
+        <Cover key={`${track.id}:${track.artworkVersion ?? 0}`} track={track} />
         <div className="min-w-0 flex-1">
           <p className="text-ink truncate text-[15px] font-medium">
             {track.title}
@@ -674,8 +662,8 @@ function LyricsView({
 
           {state.status === "none" ? (
             <p className="text-muted text-center text-[14px]">
-              No lyrics found for this one. They are matched by song, artist
-              and length, so fixing the tags often finds them.
+              No lyrics found for this one. They are matched by song, artist and
+              length, so fixing the tags often finds them.
             </p>
           ) : null}
 
@@ -700,8 +688,13 @@ function LyricsView({
                             // now, the further back it sits. Blur does the work
                             // a smaller size alone cannot, because it also
                             // removes the line from the reading path.
-                            filter: away > 1 ? `blur(${Math.min(away - 1, 3) * 0.9}px)` : undefined,
-                            opacity: isActive ? 1 : Math.max(0.18, 0.62 - (away - 1) * 0.14),
+                            filter:
+                              away > 1
+                                ? `blur(${Math.min(away - 1, 3) * 0.9}px)`
+                                : undefined,
+                            opacity: isActive
+                              ? 1
+                              : Math.max(0.18, 0.62 - (away - 1) * 0.14),
                           }
                         : undefined
                     }

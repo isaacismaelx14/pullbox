@@ -18,13 +18,14 @@ import { PlayerProvider } from "@/components/video-player";
 
 type Mode = "download" | "compress" | "music" | "organize" | "torrent";
 
-const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] = [
-  { value: "download", label: "Download", Icon: DownloadSimpleIcon },
-  { value: "compress", label: "Compress", Icon: ArrowsInSimpleIcon },
-  { value: "music", label: "Music", Icon: MusicNotesIcon },
-  { value: "organize", label: "Organize", Icon: FoldersIcon },
-  { value: "torrent", label: "Torrent", Icon: MagnetIcon },
-];
+const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] =
+  [
+    { value: "download", label: "Download", Icon: DownloadSimpleIcon },
+    { value: "compress", label: "Compress", Icon: ArrowsInSimpleIcon },
+    { value: "music", label: "Music", Icon: MusicNotesIcon },
+    { value: "organize", label: "Organize", Icon: FoldersIcon },
+    { value: "torrent", label: "Torrent", Icon: MagnetIcon },
+  ];
 
 /**
  * Each tool states what it does with the network. "Runs locally" is about where
@@ -62,57 +63,57 @@ export default function Home() {
     // switch, so it sits above the tool that is being swapped underneath.
     <MusicPlayerProvider>
       <PlayerProvider>
-      <header className="border-line bg-canvas/85 sticky top-0 z-20 border-b backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-5 sm:px-8">
-          <span className="text-ink shrink-0 text-[15px] font-semibold tracking-tight">
-            Pullbox
-          </span>
+        <header className="border-line bg-canvas/85 sticky top-0 z-20 border-b backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-5 sm:px-8">
+            <span className="text-ink shrink-0 text-[15px] font-semibold tracking-tight">
+              Pullbox
+            </span>
 
-          <div
-            role="radiogroup"
-            aria-label="Mode"
-            className="border-line bg-surface-2 rounded-control flex min-w-0 gap-1 border p-1"
-          >
-            {MODES.map(({ value, label, Icon }) => {
-              const active = value === mode;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={label}
-                  onClick={() => setMode(value)}
-                  className={[
-                    "flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-2.5",
-                    active
-                      ? "bg-accent text-accent-ink"
-                      : "text-muted hover:text-ink hover:bg-surface",
-                  ].join(" ")}
-                >
-                  <Icon size={15} weight={active ? "bold" : "regular"} />
-                  {/* Five tools do not fit as words on a narrow window, and the
+            <div
+              role="radiogroup"
+              aria-label="Mode"
+              className="border-line bg-surface-2 rounded-control flex min-w-0 gap-1 border p-1"
+            >
+              {MODES.map(({ value, label, Icon }) => {
+                const active = value === mode;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={label}
+                    onClick={() => setMode(value)}
+                    className={[
+                      "flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-2.5",
+                      active
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-ink hover:bg-surface",
+                    ].join(" ")}
+                  >
+                    <Icon size={15} weight={active ? "bold" : "regular"} />
+                    {/* Five tools do not fit as words on a narrow window, and the
                       icons carry the meaning; the label stays for screen
                       readers either way. */}
-                  <span className="hidden lg:inline">{label}</span>
-                </button>
-              );
-            })}
+                    <span className="hidden lg:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Full width and no padding of its own: each tool carries its own
+        {/* Full width and no padding of its own: each tool carries its own
           column, and the downloads bar needs the whole page to stick across. */}
-      <main className="flex w-full flex-1 flex-col">
-        <Panel />
-      </main>
+        <main className="flex w-full flex-1 flex-col">
+          <Panel />
+        </main>
 
-      <footer className="border-line border-t">
-        <div className="text-muted mx-auto max-w-3xl px-5 py-6 text-[12.5px] sm:px-8">
-          {FOOTERS[mode]}
-        </div>
-      </footer>
+        <footer className="border-line border-t">
+          <div className="text-muted mx-auto max-w-3xl px-5 py-6 text-[12.5px] sm:px-8">
+            {FOOTERS[mode]}
+          </div>
+        </footer>
       </PlayerProvider>
     </MusicPlayerProvider>
   );
