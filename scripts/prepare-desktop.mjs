@@ -22,9 +22,27 @@ function step(message) {
 }
 
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+  const result = spawnSync(command, args, {
+    cwd: root,
+    stdio: "inherit",
+    // Windows ships pnpm as pnpm.cmd, and Node will not resolve a .cmd from
+    // PATH unless the call goes through a shell. Without this the build fails
+    // in the same instant it starts, having printed nothing.
+    shell: process.platform === "win32",
+  });
+
+  // Separated on purpose: a command that never started and one that ran and
+  // failed are different problems, and reporting both as "failed" is what made
+  // the Windows case take a round trip through CI to understand.
+  if (result.error) {
+    throw new Error(
+      `${command} ${args.join(" ")} could not start: ${result.error.message}`,
+    );
+  }
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed`);
+    throw new Error(
+      `${command} ${args.join(" ")} exited with status ${result.status}`,
+    );
   }
 }
 
