@@ -74,7 +74,8 @@ async function load(): Promise<Map<string, Entry>> {
         if (typeof entry.at !== "number") continue;
         if (!Array.isArray(entry.suggestions)) continue;
         const suggestions = entry.suggestions.filter(isSuggestion);
-        if (suggestions.length > 0) entries.set(key, { at: entry.at, suggestions });
+        if (suggestions.length > 0)
+          entries.set(key, { at: entry.at, suggestions });
       }
     }
   } catch {
@@ -128,7 +129,11 @@ function persist(entries: Map<string, Entry>): Promise<void> {
     const tmp = `${FILE}.tmp`;
     // Same write-then-rename as the job index: a crash mid-write leaves the
     // previous file intact rather than a truncated one.
-    await fs.writeFile(tmp, JSON.stringify(Object.fromEntries(entries)), "utf8");
+    await fs.writeFile(
+      tmp,
+      JSON.stringify(Object.fromEntries(entries)),
+      "utf8",
+    );
     await fs.rename(tmp, FILE);
   });
 

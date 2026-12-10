@@ -76,7 +76,9 @@ async function years(albumIds: string[]): Promise<Map<string, string>> {
   await Promise.all(
     wanted.map(async (albumId) => {
       try {
-        const body = await get(`${DEEZER}/album/${encodeURIComponent(albumId)}`);
+        const body = await get(
+          `${DEEZER}/album/${encodeURIComponent(albumId)}`,
+        );
         const date = text((body as { release_date?: unknown })?.release_date);
         const year = date ? /(\d{4})/.exec(date)?.[1] : undefined;
         if (year) found.set(albumId, year);
