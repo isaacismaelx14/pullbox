@@ -4,8 +4,18 @@ import { MAX_COVER_BYTES, sniffImageType, type CoverImage } from "./music";
  * MusicBrainz requires a descriptive agent and will block a client without
  * one. It identifies the program, nothing about the person running it: no
  * name, no address, no machine. Nothing user-specific is ever added here.
+ *
+ * Their policy also asks for a way to reach whoever runs the client, and
+ * throttles harder when there is none. PULLBOX_CONTACT is that way: set it to
+ * a URL or address you are willing to publish and it is appended verbatim. It
+ * is empty by default rather than filled with a guess, because a contact
+ * nobody answers is worse than no contact at all.
  */
-const USER_AGENT = "Pullbox/0.1 (local media tool)";
+const CONTACT = process.env.PULLBOX_CONTACT?.trim();
+
+const USER_AGENT = CONTACT
+  ? `Pullbox/0.1 (local media tool; ${CONTACT})`
+  : "Pullbox/0.1 (local media tool)";
 
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
 const COVER_ART = "https://coverartarchive.org";
@@ -23,11 +33,17 @@ const BACKOFF_MS = 2_500;
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** Covers hosted by the archive itself, which is where its own links point. */
+/**
+ * Covers hosted by the archive itself, which is where its own links point,
+ * plus Deezer's image CDN, which is where the covers on Deezer's suggestions
+ * live. The list stays an allowlist: a URL arriving back through the browser
+ * still cannot aim this at an arbitrary endpoint.
+ */
 const COVER_HOSTS = new Set([
   "coverartarchive.org",
   "archive.org",
   "ia600000.us.archive.org",
+  "cdn-images.dzcdn.net",
 ]);
 
 type Gate = { chain: Promise<void>; lastStart: number };
@@ -220,7 +236,7 @@ export async function fetchCover(raw: string): Promise<CoverImage> {
   }
 
   if (parsed.protocol !== "https:" || !isCoverHost(parsed.hostname)) {
-    throw new Error("Covers can only be fetched from the Cover Art Archive.");
+    throw new Error("That cover is not on a host Pullbox fetches from.");
   }
 
   const response = await request(parsed.toString(), "image/*");
@@ -251,5 +267,9 @@ export async function fetchCover(raw: string): Promise<CoverImage> {
 
 function isCoverHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  return COVER_HOSTS.has(host) || host.endsWith(".archive.org");
+  return (
+    COVER_HOSTS.has(host) ||
+    host.endsWith(".archive.org") ||
+    host.endsWith(".dzcdn.net")
+  );
 }

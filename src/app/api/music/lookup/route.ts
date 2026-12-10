@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { lookupRecordings } from "@/lib/musicbrainz";
+import { lookupRecordings } from "@/lib/music-metadata";
 import { parseTrackName } from "@/lib/track-name";
 
 export const runtime = "nodejs";
