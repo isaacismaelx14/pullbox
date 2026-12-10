@@ -1,18 +1,18 @@
 "use client";
 
 import {
-  CaretDownIcon,
+  MagnetIcon,
   CheckIcon,
   ClipboardIcon,
   DownloadSimpleIcon,
   FilmSlateIcon,
   InstagramLogoIcon,
   LinkSimpleIcon,
-  ListIcon,
   PinterestLogoIcon,
   ScissorsIcon,
   SpinnerGapIcon,
-  SquaresFourIcon,
+  UploadSimpleIcon,
+  WarningCircleIcon,
   XIcon,
   TiktokLogoIcon,
   XLogoIcon,
@@ -23,19 +23,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRefreshOnFocus } from "./use-refresh-on-focus";
 import type { PostItem } from "@/lib/gallery";
 import type { JobView } from "@/lib/jobs";
+import type { PreviewView } from "@/lib/torrent";
+import type { Version, VersionKind } from "@/lib/youtube-versions";
 import {
+  classifyPaste,
   formatDuration,
   heightLabel,
   maskTimecode,
-  parseSourceUrl,
   parseTimecode,
   type AudioFormat,
   type Quality,
   type Source,
   type VideoQuality,
 } from "@/lib/validate";
+import { DownloadsDrawer } from "./downloads-drawer";
+import { isTerminal } from "./job-card";
+import { TorrentPreviewCard } from "./torrent-preview";
 import { Field, inputClass, Segmented } from "./ui";
-import { JobCard, JobTile } from "./job-card";
+import { VersionPicker } from "./version-picker";
+import {
+  readTorrentFile,
+  TorrentEngineProvider,
+  useTorrentControl,
+  type TorrentBody,
+} from "./use-torrent-engine";
 
 type Meta = {
   title: string;
@@ -59,6 +70,21 @@ type Probe =
   | { status: "loading"; forUrl: string }
   | { status: "ready"; forUrl: string; meta: Meta }
   | { status: "error"; forUrl: string; message: string };
+
+/**
+ * The counterpart lookup is tagged with the link it belongs to for the same
+ * reason the probe is: it costs a search plus a probe, the field stays
+ * editable while it runs, and an answer about a link that is no longer in the
+ * field must never be shown as if it were about the current one.
+ *
+ * `kind` describes the link that was sent; `counterpart` is the other upload,
+ * and null — the usual answer — means there is nothing to offer.
+ */
+type Versions = {
+  forUrl: string;
+  kind: VersionKind | null;
+  counterpart: Version | null;
+};
 
 type Draft = {
   url: string;
@@ -108,6 +134,14 @@ const AUDIO_NOTES: Record<AudioFormat, string> = {
     "Keeps the delivered stream as is, usually Opus or M4A. Closest to the source.",
 };
 
+const SOURCE_ORDER: Source[] = [
+  "youtube",
+  "instagram",
+  "tiktok",
+  "pinterest",
+  "x",
+];
+
 const SOURCE_META: Record<
   Source,
   { label: string; Icon: typeof YoutubeLogoIcon }
@@ -154,8 +188,6 @@ function videoOptions(meta: Meta | null): VideoOption[] {
   return options;
 }
 
-const TERMINAL: JobView["status"][] = ["done", "error", "canceled"];
-
 /** The mask blocks everything else, so this is what is left to get wrong. */
 const TIMECODE_ERROR = "Minutes and seconds go up to 59.";
 const CLIP_ORDER_ERROR = "The end time has to be after the start time.";
@@ -194,8 +226,27 @@ function clipOrderError(start: string, end: string): string | null {
   return to <= from ? CLIP_ORDER_ERROR : null;
 }
 
+/**
+ * The torrent engine's one subscription has to sit above everything that reads
+ * it, and the workspace below reads it — so the exported component is nothing
+ * but the mount point.
+ */
 export function Downloader() {
+  return (
+    <TorrentEngineProvider>
+      <DownloadWorkspace />
+    </TorrentEngineProvider>
+  );
+}
+
+function DownloadWorkspace() {
   const reduce = useReducedMotion();
+  /**
+   * The control half only, never the queue: the drawer is what shows live
+   * torrent progress, and this form has no business re-rendering every time
+   * the engine reports a byte.
+   */
+  const engine = useTorrentControl();
 
   /**
    * Null until the user says otherwise. A pasted link names its own source, so
@@ -203,19 +254,49 @@ export function Downloader() {
    */
   const [active, setActive] = useState<Source | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  /**
+   * Kept out of the draft: it is an answer about a link rather than a choice
+   * the user made, and nothing in the payload depends on it.
+   */
+  const [versions, setVersions] = useState<Versions | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
   /** Collapsed by default; a new download opens it so progress is not hidden. */
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyView, setHistoryView] = useState<"grid" | "list">("grid");
   const [submitting, setSubmitting] = useState(false);
   const [jobs, setJobs] = useState<JobView[]>([]);
 
+  /**
+   * The torrent half of the field. A torrent is opaque until it is resolved,
+   * so it gets a step the video sources do not need: read it, show what is
+   * inside, and only then start it. The resolved body is held so pressing
+   * Download does not go back out to the swarm for the same magnet.
+   */
+  const [torrentBody, setTorrentBody] = useState<TorrentBody | null>(null);
+  const [torrentPreview, setTorrentPreview] = useState<PreviewView | null>(
+    null,
+  );
+  const [torrentPending, setTorrentPending] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
   const streams = useRef(new Map<string, EventSource>());
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  /**
+   * The read whose answer is still wanted. Resolving a magnet can take a
+   * minute, and the field stays editable throughout, so an answer that arrives
+   * after the user moved on is dropped rather than shown as the current one.
+   */
+  const torrentRead = useRef<TorrentBody | null>(null);
   /** The last link actually sent to the probe, so it is never asked twice. */
   const probedUrl = useRef<string | null>(null);
+  /**
+   * The counterpart lookup whose answer is still wanted, held the same way the
+   * torrent read is: the request takes seconds and the field stays editable,
+   * so the answer is matched against this before it is kept.
+   */
+  const counterpartAsk = useRef<string | null>(null);
 
   const patch = useCallback((changes: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...changes }));
@@ -247,7 +328,7 @@ export function Downloader() {
       source.onmessage = (event) => {
         const job = JSON.parse(event.data) as JobView;
         upsertJob(job);
-        if (TERMINAL.includes(job.status)) {
+        if (isTerminal(job)) {
           source.close();
           streams.current.delete(id);
         }
@@ -273,7 +354,7 @@ export function Downloader() {
         setJobs(data.jobs);
         // `watch` already ignores an id it is streaming, so re-arming is free.
         for (const job of data.jobs) {
-          if (!TERMINAL.includes(job.status)) watch(job.id);
+          if (!isTerminal(job)) watch(job.id);
         }
       })
       .catch(() => {});
@@ -294,20 +375,16 @@ export function Downloader() {
     };
   }, []);
 
-  /** Anything covering the screen needs a way out that is not a mouse. */
-  useEffect(() => {
-    if (!historyOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setHistoryOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [historyOpen]);
-
-  const linkCheck = parseSourceUrl(draft.url);
-  const linkValid = !("error" in linkCheck);
-  const normalizedUrl = linkValid ? linkCheck.url : null;
-  const showLinkError = draft.url.trim().length > 0 && !linkValid;
+  /**
+   * One field, three outcomes. A magnet and a YouTube link arrive the same
+   * way, so what was pasted is decided once, here, and every branch below
+   * reads the answer rather than parsing the string again.
+   */
+  const paste = classifyPaste(draft.url);
+  const isTorrentPaste = paste.kind === "torrent";
+  /** Only a video source is probed: resolving a magnet is joining a swarm. */
+  const normalizedUrl = paste.kind === "source" ? paste.url : null;
+  const showLinkError = draft.url.trim().length > 0 && paste.kind === "error";
 
   // Only a probe that matches the link currently in the field is shown.
   const current =
@@ -398,13 +475,91 @@ export function Downloader() {
     };
   }, [normalizedUrl, patch]);
 
+  /**
+   * Asked only after the main probe has landed, and only for YouTube: the two
+   * versions are a YouTube Music arrangement, and no other platform has them.
+   * `meta` is already the probe for the link in the field, so this cannot be
+   * asked about an older one.
+   */
+  const counterpartUrl = meta?.source === "youtube" ? normalizedUrl : null;
+
+  /**
+   * The second lookup, deliberately on its own: it costs a search plus a probe
+   * and nothing on screen waits for it. The options panel is already rendered
+   * from the first probe, so this only ever adds a control once it has an
+   * answer — it never gates, clears or re-mounts what is there.
+   */
+  useEffect(() => {
+    if (counterpartUrl === null) return;
+    // One ask per link. The answer is kept keyed by url, so coming back to a
+    // link that was already looked up shows the control without asking again.
+    if (counterpartAsk.current === counterpartUrl) return;
+    counterpartAsk.current = counterpartUrl;
+
+    const controller = new AbortController();
+    fetch("/api/probe/counterpart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: counterpartUrl }),
+      signal: controller.signal,
+    })
+      .then((res) => res.json())
+      .then((data: Partial<Omit<Versions, "forUrl">>) => {
+        // The ref names the lookup still wanted. An answer for a link the user
+        // has since replaced is dropped rather than shown as the current one.
+        if (counterpartAsk.current !== counterpartUrl) return;
+        setVersions({
+          forUrl: counterpartUrl,
+          kind: data.kind ?? null,
+          counterpart: data.counterpart ?? null,
+        });
+      })
+      // The route reports a failure as nulls rather than an error, so there is
+      // nothing to show here either way: the control simply stays away.
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [counterpartUrl]);
+
+  /**
+   * The counterpart for the link currently in the field, and only when one was
+   * actually found. Matching on `forUrl` at render time is the second half of
+   * the stale guard: state that outlived its link is ignored rather than
+   * cleared in an effect.
+   */
+  const matchedVersions =
+    versions !== null && versions.forUrl === normalizedUrl ? versions : null;
+
+  const versionChoice: { current: VersionKind; counterpart: Version } | null =
+    matchedVersions !== null && matchedVersions.counterpart !== null
+      ? {
+          counterpart: matchedVersions.counterpart,
+          // The route can name a counterpart while leaving `kind` null. The
+          // counterpart is the other one by definition, so the current version
+          // is whatever that is not.
+          current:
+            matchedVersions.kind ??
+            (matchedVersions.counterpart.kind === "song" ? "video" : "song"),
+        }
+      : null;
+
   /** The link names its own source, so pasting is the whole interaction. */
   function handleUrlChange(value: string) {
     setFormError(null);
     patch({ url: value });
+    // A torrent resolved from an older link is not about this one any more.
+    discardTorrent();
 
-    const parsed = parseSourceUrl(value);
-    if (!("error" in parsed)) setActive(parsed.source);
+    const parsed = classifyPaste(value);
+    if (parsed.kind === "source") setActive(parsed.source);
+  }
+
+  /** Drops whatever a previous magnet or file resolved to, without stopping it. */
+  function discardTorrent() {
+    torrentRead.current = null;
+    setTorrentPreview(null);
+    setTorrentBody(null);
+    if (fileRef.current) fileRef.current.value = "";
   }
 
   /**
@@ -434,7 +589,71 @@ export function Downloader() {
     // again rather than being skipped as already handled.
     probedUrl.current = null;
     patch({ url: "", probe: null });
+    discardTorrent();
     inputRef.current?.focus();
+  }
+
+  /**
+   * Resolves a magnet, a .torrent link or a dropped file into what is inside
+   * it. Nothing is started here: this is the step that lets the user see the
+   * contents first, which is the whole reason a torrent is not added on paste.
+   */
+  async function readTorrent(body: TorrentBody) {
+    torrentRead.current = body;
+    setTorrentPending(true);
+    setFormError(null);
+    try {
+      const preview = await engine.describe(body);
+      if (torrentRead.current !== body) return;
+      setTorrentBody(body);
+      setTorrentPreview(preview);
+    } catch (error) {
+      if (torrentRead.current !== body) return;
+      setFormError(
+        error instanceof Error ? error.message : "That did not work.",
+      );
+    } finally {
+      // A read that was replaced leaves the spinner to whoever replaced it;
+      // one that was abandoned outright has nothing left to wait for.
+      if (torrentRead.current === body || torrentRead.current === null) {
+        setTorrentPending(false);
+      }
+    }
+  }
+
+  async function startTorrent() {
+    if (!torrentBody) return;
+    setTorrentPending(true);
+    setFormError(null);
+    try {
+      await engine.add(torrentBody);
+      discardTorrent();
+      patch({ url: "" });
+      // Hiding a download the user just started would be the wrong kind of tidy.
+      setHistoryOpen(true);
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : "That did not work.",
+      );
+    } finally {
+      setTorrentPending(false);
+    }
+  }
+
+  async function acceptTorrentFile(file: File | null | undefined) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".torrent")) {
+      setFormError("That is not a .torrent file.");
+      return;
+    }
+    let body: TorrentBody;
+    try {
+      body = { torrentBase64: await readTorrentFile(file) };
+    } catch {
+      setFormError("That file could not be read.");
+      return;
+    }
+    await readTorrent(body);
   }
 
   function toggleItem(num: number) {
@@ -470,9 +689,16 @@ export function Downloader() {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = parseSourceUrl(draft.url);
-    if ("error" in parsed) {
+    const parsed = classifyPaste(draft.url);
+    if (parsed.kind === "error") {
       setFormError(parsed.error);
+      return;
+    }
+
+    // Enter in the field has to do the right thing for whichever kind of link
+    // is in it, so the two paths fork here rather than at two submit buttons.
+    if (parsed.kind === "torrent") {
+      await readTorrent({ url: parsed.url });
       return;
     }
 
@@ -554,10 +780,6 @@ export function Downloader() {
   const clipHint =
     clipLimit === null ? "mm:ss" : `mm:ss - max ${formatDuration(clipLimit)}`;
 
-  const runningJobs = jobs.filter(
-    (job) => !TERMINAL.includes(job.status),
-  ).length;
-
   const config = active ? SOURCE_META[active] : null;
 
   /**
@@ -571,6 +793,16 @@ export function Downloader() {
     current?.status === "ready" || current?.status === "error";
   const showIntro = draft.url.trim().length === 0 && !probing;
   const showOptions = settledProbe && config !== null;
+
+  /**
+   * The torrent path's own three states, mutually exclusive with the options
+   * block above: that one needs a settled probe, and a magnet is never probed.
+   * The upload box only shows while the field is empty — once there is a link
+   * in it, two ways to start the same thing is one too many.
+   */
+  const showTorrentRead = isTorrentPaste && torrentPreview === null;
+  const showTorrentUpload =
+    draft.url.trim().length === 0 && torrentPreview === null && !probing;
 
   return (
     <>
@@ -621,8 +853,28 @@ export function Downloader() {
                 <span className="text-accent">Download it.</span>
               </h1>
               <p className="text-[14px] text-muted">
-                Five platforms. Full quality. All local.
+                Five platforms, plus torrents. Full quality. All local.
               </p>
+
+              {/* The platform buttons were a control and had to go: the field
+                  reads the link itself. This is the opposite — it answers
+                  "what can I paste here?" without asking to be clicked, so
+                  nobody has to guess and be told off by an error. */}
+              <ul className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[12.5px] text-muted">
+                {SOURCE_ORDER.map((source) => {
+                  const { label, Icon } = SOURCE_META[source];
+                  return (
+                    <li key={source} className="flex items-center gap-1.5">
+                      <Icon size={15} aria-hidden />
+                      {label}
+                    </li>
+                  );
+                })}
+                <li className="flex items-center gap-1.5">
+                  <MagnetIcon size={15} aria-hidden />
+                  Magnet or .torrent
+                </li>
+              </ul>
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -643,14 +895,17 @@ export function Downloader() {
           <input
             id="url"
             name="url"
-            type="url"
+            // Not type="url": a magnet is a valid URL to the parser but the
+            // browser's own validation would rather not submit one, and that
+            // failure is silent. `classifyPaste` is the check that matters.
+            type="text"
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
             autoFocus
-            aria-label="Video link"
+            aria-label="Link or magnet"
             aria-busy={probing}
-            placeholder="Paste a link"
+            placeholder="Paste a link or a magnet"
             value={draft.url}
             onChange={(event) => handleUrlChange(event.target.value)}
             ref={inputRef}
@@ -708,10 +963,133 @@ export function Downloader() {
 
         {/* The parser owns this wording, so the list of platforms cannot drift
           between the check and the message. */}
-        {showLinkError && "error" in linkCheck ? (
+        {showLinkError && paste.kind === "error" ? (
           <p role="alert" className="text-[13px] leading-snug text-danger">
-            {linkCheck.error}
+            {paste.error}
           </p>
+        ) : null}
+
+        {/* The torrent half of the field. It never shows at the same time as
+          the yt-dlp options below: those need a settled probe, and a magnet is
+          never probed. */}
+        {showTorrentRead || torrentPreview !== null || showTorrentUpload ? (
+          <div className="flex flex-col gap-3">
+            {/* Only raised once the user is actually holding a torrent: a
+              yt-dlp download does not care that the engine is down. */}
+            {engine.engineError !== null &&
+            (isTorrentPaste || torrentPreview !== null) ? (
+              <p
+                role="alert"
+                className="flex gap-2.5 rounded-card border border-dashed border-line px-3.5 py-3 text-[13px] leading-snug text-muted"
+              >
+                <WarningCircleIcon
+                  size={16}
+                  className="mt-px shrink-0"
+                  aria-hidden
+                />
+                {engine.engineError}
+              </p>
+            ) : null}
+
+            {formError ? (
+              <p role="alert" className="text-[13px] leading-snug text-danger">
+                {formError}
+              </p>
+            ) : null}
+
+            {showTorrentRead ? (
+              <>
+                <button
+                  type="submit"
+                  disabled={torrentPending}
+                  className="flex items-center justify-center gap-2 rounded-control bg-accent px-4 py-3 text-[15px] font-semibold whitespace-nowrap text-accent-ink transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {torrentPending ? (
+                    <SpinnerGapIcon
+                      size={18}
+                      weight="bold"
+                      className="motion-safe:animate-spin"
+                    />
+                  ) : (
+                    <MagnetIcon size={18} weight="bold" />
+                  )}
+                  {torrentPending ? "Reading it" : "Read this torrent"}
+                </button>
+                <p className="text-[12.5px] leading-snug text-muted">
+                  Nothing starts until you have seen what is inside. Reading a
+                  magnet means asking the swarm for its file list, which can
+                  take a minute.
+                </p>
+              </>
+            ) : null}
+
+            {torrentPreview ? (
+              <TorrentPreviewCard
+                preview={torrentPreview}
+                busy={torrentPending}
+                onStart={() => void startTorrent()}
+                onDiscard={discardTorrent}
+              />
+            ) : null}
+
+            {/* A .torrent is a file, so it is handed over as one. Moved here
+              from the tool that used to own it: the queue is one queue now, and
+              this is the only place a transfer is started. */}
+            {showTorrentUpload ? (
+              <>
+                <input
+                  ref={fileRef}
+                  id="torrent-file"
+                  type="file"
+                  accept=".torrent,application/x-bittorrent"
+                  className="sr-only"
+                  disabled={torrentPending}
+                  onChange={(event) =>
+                    void acceptTorrentFile(event.target.files?.[0])
+                  }
+                />
+                <label
+                  htmlFor="torrent-file"
+                  aria-busy={torrentPending}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragging(false);
+                    void acceptTorrentFile(event.dataTransfer.files?.[0]);
+                  }}
+                  className={[
+                    "flex w-full cursor-pointer items-center justify-center gap-2 rounded-card border border-dashed px-6 py-4 text-center text-[13px] transition-colors",
+                    dragging
+                      ? "border-accent bg-surface text-ink"
+                      : "border-line text-muted hover:border-muted",
+                  ].join(" ")}
+                >
+                  {/* A dropped file is read over the network like a magnet is,
+                    so the box itself says it is working: there is no other
+                    control on screen to put a spinner on. */}
+                  {torrentPending ? (
+                    <>
+                      <SpinnerGapIcon
+                        size={16}
+                        aria-hidden
+                        className="motion-safe:animate-spin"
+                      />
+                      Reading that file
+                    </>
+                  ) : (
+                    <>
+                      <UploadSimpleIcon size={16} aria-hidden />
+                      Or drop a .torrent file here
+                    </>
+                  )}
+                </label>
+              </>
+            ) : null}
+          </div>
         ) : null}
 
         {/* Keyed per source: switching sources swaps context instantly instead of
@@ -869,6 +1247,37 @@ export function Downloader() {
               transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-4"
             >
+              {/* YouTube Music publishes the same recording twice, and until
+                now the app made the user go and find the other one. It lands
+                seconds after the panel does, so it fades in on its own rather
+                than holding anything back, and nothing below it re-mounts.
+                A carousel has no such thing, hence the item guard. */}
+              <AnimatePresence initial={false}>
+                {versionChoice !== null && !multiItem ? (
+                  <motion.div
+                    key="version"
+                    initial={reduce ? false : { opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                    transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <VersionPicker
+                      current={versionChoice.current}
+                      counterpart={versionChoice.counterpart}
+                      currentDuration={duration}
+                      disabled={submitting}
+                      // Switching is a pasted link like any other: the field
+                      // takes the other url and the one probe path re-runs, so
+                      // the ladder, the codec note and the clip limits all come
+                      // back for that video rather than being patched up here.
+                      onSwitch={() =>
+                        handleUrlChange(versionChoice.counterpart.url)
+                      }
+                    />
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+
               {/* Resolution, audio and trimming belong to the yt-dlp path. A
                 picked carousel item goes through gallery-dl, which fetches it
                 at full size and has no such knobs, so offering them would be
@@ -1009,7 +1418,7 @@ export function Downloader() {
               <button
                 type="submit"
                 disabled={
-                  !linkValid ||
+                  paste.kind !== "source" ||
                   submitting ||
                   clipInvalid ||
                   // Nothing is preselected in a carousel, so there is genuinely
@@ -1037,134 +1446,12 @@ export function Downloader() {
           they fold away until asked for. */}
       </form>
 
-      {jobs.length > 0 ? (
-        <>
-          {/* Dims the page behind the open sheet. Always mounted and faded by
-              CSS, because a full-screen layer that gets stuck mid-animation
-              swallows every click underneath it. */}
-          <div
-            aria-hidden
-            onClick={() => setHistoryOpen(false)}
-            className={[
-              "fixed inset-0 z-30 bg-canvas/60 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none",
-              historyOpen ? "opacity-100" : "pointer-events-none opacity-0",
-            ].join(" ")}
-          />
-
-          {/* sticky, not fixed. A fixed bar leaves the flow and therefore has
-              no idea the footer exists, so it sits on top of it at the end of
-              the page. Sticky stays in the flow: it hugs the bottom of the
-              viewport while there is page below it, then parks in its natural
-              place above the footer once you reach the end. */}
-          <section className="sticky bottom-[var(--player-h)] z-40 border-t border-line bg-canvas/95 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((open) => !open)}
-              aria-expanded={historyOpen}
-              className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 py-3.5 text-left sm:px-8"
-            >
-              <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
-                Downloads
-                <span className="rounded-full bg-surface-2 px-1.5 py-px font-mono text-[11px] text-muted">
-                  {jobs.length}
-                </span>
-                {runningJobs > 0 ? (
-                  <SpinnerGapIcon
-                    size={14}
-                    className="text-muted motion-safe:animate-spin"
-                    aria-label={`${runningJobs} running`}
-                  />
-                ) : null}
-              </span>
-              <CaretDownIcon
-                size={16}
-                className={[
-                  "text-muted transition-transform duration-300",
-                  historyOpen ? "rotate-180" : "",
-                ].join(" ")}
-              />
-            </button>
-
-            {/* grid-template-rows 0fr to 1fr is the CSS way to animate to an
-              automatic height. It measures nothing, so there is nothing to
-              mis-measure: a Motion height animation here settled 24px short and
-              clipped the last row of the list. */}
-            <div
-              className={[
-                "grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none",
-                historyOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-              ].join(" ")}
-            >
-              <div className="overflow-hidden">
-                <div
-                  role="radiogroup"
-                  aria-label="Layout"
-                  className="mx-auto flex w-full max-w-5xl justify-end gap-1 border-t border-line px-5 py-2 sm:px-8"
-                >
-                  {(
-                    [
-                      { value: "grid", label: "Grid", Icon: SquaresFourIcon },
-                      { value: "list", label: "List", Icon: ListIcon },
-                    ] as const
-                  ).map(({ value, label, Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={historyView === value}
-                      aria-label={label}
-                      onClick={() => setHistoryView(value)}
-                      className={[
-                        "flex items-center justify-center rounded-[8px] px-2 py-1.5 transition-colors",
-                        historyView === value
-                          ? "bg-surface-2 text-ink"
-                          : "text-muted hover:text-ink",
-                      ].join(" ")}
-                    >
-                      <Icon
-                        size={16}
-                        weight={historyView === value ? "fill" : "regular"}
-                      />
-                    </button>
-                  ))}
-                </div>
-
-                <ul
-                  className={[
-                    // Its own scroll, so a long history never pushes the sheet
-                    // past the top of the screen.
-                    "mx-auto w-full max-w-5xl overflow-y-auto px-5 pb-6 sm:px-8",
-                    "max-h-[60vh]",
-                    historyView === "grid"
-                      ? "grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6"
-                      : "flex flex-col gap-2.5",
-                  ].join(" ")}
-                >
-                  <AnimatePresence initial={false}>
-                    {jobs.map((job) =>
-                      historyView === "grid" ? (
-                        <JobTile
-                          key={job.id}
-                          job={job}
-                          onRemoved={removeJob}
-                          onPlayed={() => setHistoryOpen(false)}
-                        />
-                      ) : (
-                        <JobCard
-                          key={job.id}
-                          job={job}
-                          onRemoved={removeJob}
-                          onPlayed={() => setHistoryOpen(false)}
-                        />
-                      ),
-                    )}
-                  </AnimatePresence>
-                </ul>
-              </div>
-            </div>
-          </section>
-        </>
-      ) : null}
+      <DownloadsDrawer
+        jobs={jobs}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        onRemoveJob={removeJob}
+      />
     </>
   );
 }

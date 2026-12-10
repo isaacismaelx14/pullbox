@@ -4,7 +4,6 @@ import {
   ArrowsInSimpleIcon,
   DownloadSimpleIcon,
   FoldersIcon,
-  MagnetIcon,
   MusicNotesIcon,
 } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -12,11 +11,10 @@ import { Compressor } from "@/components/compressor";
 import { Downloader } from "@/components/downloader";
 import { Music } from "@/components/music";
 import { Organizer } from "@/components/organizer";
-import { Torrent } from "@/components/torrent";
 import { MusicPlayerProvider } from "@/components/music-player";
 import { PlayerProvider } from "@/components/video-player";
 
-type Mode = "download" | "compress" | "music" | "organize" | "torrent";
+type Mode = "download" | "compress" | "music" | "organize";
 
 const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] =
   [
@@ -24,7 +22,6 @@ const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] =
     { value: "compress", label: "Compress", Icon: ArrowsInSimpleIcon },
     { value: "music", label: "Music", Icon: MusicNotesIcon },
     { value: "organize", label: "Organize", Icon: FoldersIcon },
-    { value: "torrent", label: "Torrent", Icon: MagnetIcon },
   ];
 
 /**
@@ -34,11 +31,11 @@ const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] =
  * of the user's own files says so in its own words, inside that tool.
  */
 const FOOTERS: Record<Mode, string> = {
-  download: "Runs locally. Download only what you have the rights to.",
+  download:
+    "Runs locally. Download only what you have the rights to. Sharing a torrent stays off until you turn it on.",
   compress: "Runs locally. Nothing is uploaded anywhere but this machine.",
   music: "Runs locally. Covers, credits and lyrics are looked up online.",
   organize: "Runs locally. Files are moved on this machine, never copied away.",
-  torrent: "Runs locally. Sharing stays off until you turn it on.",
 };
 
 const PANELS: Record<Mode, () => React.ReactElement> = {
@@ -46,7 +43,6 @@ const PANELS: Record<Mode, () => React.ReactElement> = {
   compress: Compressor,
   music: Music,
   organize: Organizer,
-  torrent: Torrent,
 };
 
 export default function Home() {
@@ -92,8 +88,8 @@ export default function Home() {
                     ].join(" ")}
                   >
                     <Icon size={15} weight={active ? "bold" : "regular"} />
-                    {/* Five tools do not fit as words on a narrow window, and the
-                      icons carry the meaning; the label stays for screen
+                    {/* Four tools do not fit as words on a narrow window, and
+                      the icons carry the meaning; the label stays for screen
                       readers either way. */}
                     <span className="hidden lg:inline">{label}</span>
                   </button>

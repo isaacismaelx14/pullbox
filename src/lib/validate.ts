@@ -89,6 +89,78 @@ function classifyHost(host: string): Source | null {
   return null;
 }
 
+/**
+ * What a pasted string turns out to be.
+ *
+ * The field is the only way into the app, so it has to tell a video link from
+ * a torrent before anything is started. Order matters: a magnet cannot be
+ * confused with anything, but a `.torrent` URL and a YouTube URL are both
+ * http(s), so the known hosts are checked first.
+ */
+export type Paste =
+  | { kind: "source"; url: string; source: Source }
+  | { kind: "torrent"; url: string }
+  | { kind: "error"; error: string };
+
+/**
+ * A BitTorrent magnet carries its info hash in `xt`. v1 uses `btih`, v2 uses
+ * `btmh`; both are accepted, because rejecting v2 here would be stricter than
+ * the engine that ultimately takes the link.
+ */
+const MAGNET_HASH = /[?&]xt=urn:bt(ih|mh):/i;
+
+export function classifyPaste(raw: unknown): Paste {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    return { kind: "error", error: "Paste a link first." };
+  }
+
+  const trimmed = raw.trim();
+  // The engine's own ceiling, so nothing is accepted here that it would refuse.
+  if (trimmed.length > 4096) {
+    return { kind: "error", error: "That link is too long." };
+  }
+
+  if (/^magnet:/i.test(trimmed)) {
+    if (!MAGNET_HASH.test(trimmed)) {
+      return {
+        kind: "error",
+        error: "That magnet link is missing its info hash.",
+      };
+    }
+    return { kind: "torrent", url: trimmed };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { kind: "error", error: "That is not a valid link." };
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return {
+      kind: "error",
+      error: "Only http and https links are supported.",
+    };
+  }
+
+  const source = classifyHost(parsed.hostname);
+  if (source) {
+    return { kind: "source", url: parsed.toString(), source };
+  }
+
+  // Any host may serve a .torrent file, so this is decided by the path rather
+  // than by a list of hosts the way video sources are.
+  if (/\.torrent$/i.test(parsed.pathname)) {
+    return { kind: "torrent", url: parsed.toString() };
+  }
+
+  return {
+    kind: "error",
+    error: `Only ${SUPPORTED_LIST} links, magnets and .torrent links are supported.`,
+  };
+}
+
 export function parseSourceUrl(
   raw: unknown,
 ): { url: string; source: Source } | { error: string } {

@@ -28,6 +28,17 @@ import {
 import { ProgressBar } from "./ui";
 import { usePlayer } from "./video-player";
 
+/**
+ * The statuses a job never leaves. Lives beside the card rather than in
+ * `@/lib/jobs`, which is a server module: importing a value from there would
+ * drag the whole queue into the client bundle.
+ */
+const TERMINAL: JobView["status"][] = ["done", "error", "canceled"];
+
+export function isTerminal(job: JobView): boolean {
+  return TERMINAL.includes(job.status);
+}
+
 const LABELS: Record<JobView["status"], string> = {
   queued: "Queued",
   downloading: "Downloading",
