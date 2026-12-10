@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Staged copies of the built server and the shipped node sidecar.
+    "src-tauri/resources/**",
+    "src-tauri/binaries/**",
+    "src-tauri/target/**",
   ]),
 ]);
 

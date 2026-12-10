@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1f23"/>
+      <stop offset="1" stop-color="#0b0c0e"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded plate, inset so macOS leaves the usual breathing room -->
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#plate)"/>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="none"
+        stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+
+  <!-- Arrow coming down: shaft plus head, in the app's accent -->
+  <g stroke="#cdf24a" stroke-width="86" stroke-linecap="round" fill="none">
+    <path d="M512 286 V566"/>
+    <path d="M378 452 L512 586 L646 452" stroke-linejoin="round"/>
+  </g>
+
+  <!-- The box it lands in: an open tray, deliberately not a closed rectangle -->
+  <path d="M316 672 V760 H708 V672"
+        fill="none" stroke="#cdf24a" stroke-width="86"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# pullbox downloads
+.downloads/
+
+# pullbox compression workspace
+.compressed/
+
+# tauri desktop shell
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/binaries/
+/src-tauri/resources/
