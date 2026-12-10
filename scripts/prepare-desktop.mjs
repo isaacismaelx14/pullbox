@@ -54,10 +54,6 @@ function copyInto(source, destination, label, excludes) {
   });
 }
 
-if (process.platform !== "darwin") {
-  throw new Error("the desktop shell is currently macOS only");
-}
-
 step("Building the Next.js app");
 run("pnpm", ["build"]);
 
@@ -86,8 +82,19 @@ step("Staging the node runtime");
 // Contents/MacOS/, which macOS reserves for the app's own executable, and a
 // child launched from there inherits the bundle identity: it showed up as its
 // own Dock tile and intercepted Apple events meant for the app.
-const sidecar = path.join(path.dirname(stagedServer), "node");
+// Windows refuses to execute a file with no extension, so the staged copy
+// keeps the host executable's own name. The Rust shell looks for the matching
+// one, and a stale copy from the other platform is removed rather than left to
+// be bundled alongside it.
+const NODE_NAMES = { win32: "node.exe", other: "node" };
+const nodeName = NODE_NAMES[process.platform] ?? NODE_NAMES.other;
+const sidecar = path.join(path.dirname(stagedServer), nodeName);
 fs.mkdirSync(path.dirname(sidecar), { recursive: true });
+for (const name of new Set(Object.values(NODE_NAMES))) {
+  if (name !== nodeName) {
+    fs.rmSync(path.join(path.dirname(stagedServer), name), { force: true });
+  }
+}
 // The node running this script is the one the app should ship with.
 fs.copyFileSync(process.execPath, sidecar);
 fs.chmodSync(sidecar, 0o755);

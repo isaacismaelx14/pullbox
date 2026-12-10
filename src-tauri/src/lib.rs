@@ -19,13 +19,24 @@ use std::time::{Duration, Instant};
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-/// A macOS app launched from Finder inherits a bare PATH, so the tools the
+/// An app launched from a file manager inherits a bare PATH, so the tools the
 /// server shells out to (yt-dlp, gallery-dl, ffmpeg) would fail with ENOENT.
 /// These are prepended to whatever the process did inherit.
-const TOOL_PATHS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+///
+/// Windows has no equivalent: its installers write their own directory into the
+/// user's PATH, and a process started from Explorer does inherit that.
+#[cfg(target_os = "macos")]
+const TOOL_PATHS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
+#[cfg(target_os = "linux")]
+const TOOL_PATHS: &[&str] = &["/usr/local/bin", "/var/lib/flatpak/exports/bin"];
+#[cfg(target_os = "windows")]
+const TOOL_PATHS: &[&str] = &[];
 
 /// Fallback for the case where the launcher handed us no PATH at all.
+#[cfg(unix)]
 const FALLBACK_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+#[cfg(windows)]
+const FALLBACK_PATH: &str = r"C:\Windows\system32;C:\Windows";
 
 /// How long the server is given to start answering before we give up.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -110,24 +121,39 @@ fn reserve_port() -> std::io::Result<u16> {
     Ok(port)
 }
 
-/// Builds the PATH handed to the child: the Homebrew locations first, then
+/// Builds the PATH handed to the child: the extra tool locations first, then
 /// whatever this process inherited.
-fn child_path() -> String {
-    let inherited = std::env::var("PATH").unwrap_or_default();
-    let inherited = if inherited.trim().is_empty() {
-        FALLBACK_PATH.to_string()
+///
+/// Split and joined through `std::env`, never around a literal separator: PATH
+/// is delimited by `:` on Unix and `;` on Windows, and a hand-rolled `:` would
+/// turn a Windows PATH into one nonsensical entry including the drive letters.
+fn child_path() -> std::ffi::OsString {
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let inherited = if inherited.is_empty() {
+        std::ffi::OsString::from(FALLBACK_PATH)
     } else {
         inherited
     };
 
-    let mut parts: Vec<&str> = TOOL_PATHS.to_vec();
+    let tools: Vec<PathBuf> = TOOL_PATHS.iter().map(PathBuf::from).collect();
+    let mut parts = tools.clone();
     parts.extend(
-        inherited
-            .split(':')
-            .filter(|part| !part.is_empty() && !TOOL_PATHS.contains(part)),
+        std::env::split_paths(&inherited)
+            .filter(|part| !part.as_os_str().is_empty() && !tools.contains(part)),
     );
-    parts.join(":")
+
+    // Joining only fails on a component that itself contains the separator,
+    // which none of these can: they were parsed out of a PATH to begin with.
+    std::env::join_paths(parts).unwrap_or(inherited)
 }
+
+/// The staged runtime keeps the host executable's extension: Windows will not
+/// launch an `exec`-bit-less, extension-less file, and the stager names it to
+/// match.
+#[cfg(windows)]
+const NODE_FILE: &str = "node.exe";
+#[cfg(not(windows))]
+const NODE_FILE: &str = "node";
 
 /// Locates the bundled `node` runtime.
 ///
@@ -140,7 +166,7 @@ fn child_path() -> String {
 /// A bare `cargo build` does not stage resources, so the source tree is tried too.
 fn sidecar_node(app: &tauri::AppHandle) -> Option<PathBuf> {
     if let Ok(resources) = app.path().resource_dir() {
-        let candidate = resources.join("resources/node");
+        let candidate = resources.join("resources").join(NODE_FILE);
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -148,7 +174,7 @@ fn sidecar_node(app: &tauri::AppHandle) -> Option<PathBuf> {
 
     let candidate = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("resources")
-        .join("node");
+        .join(NODE_FILE);
     candidate.is_file().then_some(candidate)
 }
 
@@ -170,11 +196,16 @@ fn server_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 /// server's retention sweep off, which is what we want: a folder the user owns
 /// must never be emptied on a timer.
 fn output_dir(app: &tauri::AppHandle) -> std::io::Result<PathBuf> {
-    let home = app
+    // The platform's own video folder: ~/Movies on macOS, which is where this
+    // app has always written, and the XDG or Known Folder equivalent elsewhere.
+    // Falling back to the home directory keeps a machine with no such folder
+    // configured working rather than refusing to start.
+    let base = app
         .path()
-        .home_dir()
+        .video_dir()
+        .or_else(|_| app.path().home_dir())
         .map_err(|error| std::io::Error::other(error.to_string()))?;
-    let dir = home.join("Movies").join("Pullbox");
+    let dir = base.join("Pullbox");
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }
