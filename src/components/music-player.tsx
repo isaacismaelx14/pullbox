@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CrosshairSimpleIcon,
   MicrophoneStageIcon,
   MusicNoteIcon,
   PauseIcon,
@@ -22,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import type { MusicTrack } from "@/lib/music";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { parseTrackName } from "@/lib/track-name";
 import type { Lyrics } from "@/lib/lyrics";
 import { IconButton } from "./ui";
@@ -87,7 +89,7 @@ export function useMusicPlayer(): MusicPlayerApi {
 /**
  * The audio element lives here, above the tool panels, and is never unmounted
  * while the app is open. That is the whole point of the bar: switching to
- * Download or Torrent re-renders the panel below but leaves this element (and
+ * Download or Compress re-renders the panel below but leaves this element (and
  * the sound) exactly where it was. Putting <audio> inside the Music panel
  * would stop playback the moment you looked at another tool.
  */
@@ -580,6 +582,16 @@ function LyricsView({
   // component already in its loading state rather than being reset here.
   const [state, setState] = useState<LyricsState>({ status: "loading" });
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * True once the reader takes the scroll for themselves. The song keeps
+   * playing and the current line keeps moving; what stops is this view
+   * dragging the page back every few seconds, which makes reading ahead or
+   * back impossible. The depth effect goes too — blur is right for a line you
+   * are meant to glance past, and wrong for one you are trying to read.
+   */
+  const [browsing, setBrowsing] = useState(false);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     let alive = true;
@@ -624,13 +636,49 @@ function LyricsView({
     }
   }
 
+  /**
+   * Listens for intent, not for scrolling. `scrollIntoView` fires scroll
+   * events of its own, so a scroll listener would mistake this view's own
+   * movement for the reader's and never stop fighting itself.
+   */
   useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+
+    const take = () => setBrowsing(true);
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(
+          event.key,
+        )
+      ) {
+        take();
+      }
+    };
+
+    scroller.addEventListener("wheel", take, { passive: true });
+    scroller.addEventListener("touchmove", take, { passive: true });
+    scroller.addEventListener("keydown", onKey);
+    return () => {
+      scroller.removeEventListener("wheel", take);
+      scroller.removeEventListener("touchmove", take);
+      scroller.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  const resync = useCallback(() => {
+    setBrowsing(false);
+    activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  useEffect(() => {
+    if (browsing) return;
     activeRef.current?.scrollIntoView({
       // The browser honours a reduced-motion preference here on its own.
       behavior: "smooth",
       block: "center",
     });
-  }, [active]);
+  }, [active, browsing]);
 
   return (
     // Below the bar, never over it. The bar already owns play, skip, seek
@@ -652,7 +700,7 @@ function LyricsView({
         </IconButton>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-[28vh]">
+      <div ref={scrollerRef} className="flex-1 overflow-y-auto px-6 py-[28vh]">
         <div className="mx-auto max-w-2xl">
           {state.status === "loading" ? (
             <p className="text-center text-[14px] text-muted">
@@ -680,9 +728,14 @@ function LyricsView({
                     type="button"
                     // Without timings there is nowhere to jump to.
                     disabled={!timed}
-                    onClick={() => onSeek(line.at)}
+                    // Jumping to a line is an explicit "follow this again",
+                    // so it ends browsing and the view re-centres on it.
+                    onClick={() => {
+                      setBrowsing(false);
+                      onSeek(line.at);
+                    }}
                     style={
-                      timed
+                      timed && !browsing
                         ? {
                             // Depth, not decoration: the further a line is from
                             // now, the further back it sits. Blur does the work
@@ -698,13 +751,19 @@ function LyricsView({
                           }
                         : undefined
                     }
-                    className={`block w-full origin-left py-2 text-left leading-snug transition-all duration-500 ease-out enabled:cursor-pointer ${
+                    // Every timed line keeps the SAME font size, weight and
+                    // padding in every state, so its box never changes and the
+                    // text always wraps into the same number of rows. Only
+                    // transform, colour, opacity and blur vary: growing the
+                    // active line with font-size instead would re-wrap it and
+                    // shove every line below it down the page.
+                    className={`block w-full origin-left py-1 text-left leading-snug transition-all duration-500 ease-out enabled:cursor-pointer ${
                       timed
                         ? isActive
-                          ? "scale-100 text-[30px] font-bold text-accent"
+                          ? "scale-100 text-[27px] font-bold text-accent"
                           : step < 0
-                            ? "scale-[0.88] text-[21px] font-semibold text-muted"
-                            : "scale-[0.88] text-[21px] font-semibold text-ink"
+                            ? "scale-[0.72] text-[27px] font-bold text-muted"
+                            : "scale-[0.72] text-[27px] font-bold text-ink"
                         : "text-[17px] font-normal text-ink"
                     } ${timed ? "enabled:hover:opacity-100" : ""}`}
                   >
@@ -715,6 +774,27 @@ function LyricsView({
             : null}
         </div>
       </div>
+
+      {/* Only while it is the answer to something. A permanent button here
+          would be a control for a state the reader is usually not in. */}
+      <AnimatePresence>
+        {browsing && timed ? (
+          <motion.button
+            type="button"
+            onClick={resync}
+            initial={
+              reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute right-5 bottom-5 flex cursor-pointer items-center gap-2 rounded-full bg-accent px-3.5 py-2.5 text-[13px] font-medium text-accent-ink shadow-lg shadow-black/30 transition-colors hover:bg-accent-hover"
+          >
+            <CrosshairSimpleIcon size={16} weight="bold" aria-hidden />
+            Back to the song
+          </motion.button>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
