@@ -347,7 +347,7 @@ function Viewer({
           type="button"
           onClick={toggle}
           aria-label="Play"
-          className="bg-accent text-accent-ink absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95"
+          className="absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105 active:scale-95"
         >
           <PlayIcon size={26} weight="fill" className="translate-x-0.5" />
         </button>
@@ -370,7 +370,7 @@ function Viewer({
             type="button"
             onClick={reveal}
             disabled={revealing}
-            className="rounded-control flex items-center gap-2 border border-white/20 px-3 py-2 text-[13px] font-medium text-white/80 transition hover:border-white/40 hover:text-white disabled:opacity-45"
+            className="flex items-center gap-2 rounded-control border border-white/20 px-3 py-2 text-[13px] font-medium text-white/80 transition hover:border-white/40 hover:text-white disabled:opacity-45"
           >
             <FolderOpenIcon size={15} />
             Show in Finder
@@ -400,7 +400,7 @@ function Viewer({
               )}
             </ViewerButton>
 
-            <p className="ml-2 font-mono text-[12px] tabular-nums text-white/70">
+            <p className="ml-2 font-mono text-[12px] text-white/70 tabular-nums">
               {formatClock(position)}
               <span className="text-white/35"> / {formatClock(duration)}</span>
             </p>
@@ -489,13 +489,13 @@ function Scrubber({
           style={{ width: `${loaded}%` }}
         />
         <div
-          className="bg-accent absolute inset-y-0 left-0"
+          className="absolute inset-y-0 left-0 bg-accent"
           style={{ width: `${played}%` }}
         />
       </div>
       <span
         aria-hidden
-        className="bg-accent pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 transition-opacity group-hover:opacity-100"
+        className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent opacity-0 transition-opacity group-hover:opacity-100"
         style={{ left: `${played}%` }}
       />
       <input
@@ -532,7 +532,7 @@ function ViewerButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="rounded-control flex size-9 shrink-0 items-center justify-center text-white/75 transition hover:bg-white/10 hover:text-white"
+      className="flex size-9 shrink-0 items-center justify-center rounded-control text-white/75 transition hover:bg-white/10 hover:text-white"
     >
       {children}
     </button>

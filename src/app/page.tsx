@@ -63,16 +63,16 @@ export default function Home() {
     // switch, so it sits above the tool that is being swapped underneath.
     <MusicPlayerProvider>
       <PlayerProvider>
-        <header className="border-line bg-canvas/85 sticky top-0 z-20 border-b backdrop-blur-md">
+        <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-5 sm:px-8">
-            <span className="text-ink shrink-0 text-[15px] font-semibold tracking-tight">
+            <span className="shrink-0 text-[15px] font-semibold tracking-tight text-ink">
               Pullbox
             </span>
 
             <div
               role="radiogroup"
               aria-label="Mode"
-              className="border-line bg-surface-2 rounded-control flex min-w-0 gap-1 border p-1"
+              className="flex min-w-0 gap-1 rounded-control border border-line bg-surface-2 p-1"
             >
               {MODES.map(({ value, label, Icon }) => {
                 const active = value === mode;
@@ -88,7 +88,7 @@ export default function Home() {
                       "flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-2.5",
                       active
                         ? "bg-accent text-accent-ink"
-                        : "text-muted hover:text-ink hover:bg-surface",
+                        : "text-muted hover:bg-surface hover:text-ink",
                     ].join(" ")}
                   >
                     <Icon size={15} weight={active ? "bold" : "regular"} />
@@ -109,8 +109,8 @@ export default function Home() {
           <Panel />
         </main>
 
-        <footer className="border-line border-t">
-          <div className="text-muted mx-auto max-w-3xl px-5 py-6 text-[12.5px] sm:px-8">
+        <footer className="border-t border-line">
+          <div className="mx-auto max-w-3xl px-5 py-6 text-[12.5px] text-muted sm:px-8">
             {FOOTERS[mode]}
           </div>
         </footer>

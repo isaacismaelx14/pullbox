@@ -110,19 +110,19 @@ export function Sheet({
             animate={{ y: 0, scale: 1 }}
             exit={reduce ? {} : { y: 12, opacity: 0 }}
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-canvas border-line rounded-card relative mx-auto mt-[6vh] flex max-h-[88vh] w-[min(640px,calc(100%-32px))] flex-col overflow-hidden border shadow-2xl shadow-black/40 outline-none"
+            className="relative mx-auto mt-[6vh] flex max-h-[88vh] w-[min(640px,calc(100%-32px))] flex-col overflow-hidden rounded-card border border-line bg-canvas shadow-2xl shadow-black/40 outline-none"
           >
-            <header className="border-line flex items-center gap-3 border-b px-5 py-4">
+            <header className="flex items-center gap-3 border-b border-line px-5 py-4">
               {leading}
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="text-ink truncate text-[15px] font-medium"
+                  className="truncate text-[15px] font-medium text-ink"
                 >
                   {title}
                 </h2>
                 {subtitle ? (
-                  <p className="text-muted truncate text-[13px]">{subtitle}</p>
+                  <p className="truncate text-[13px] text-muted">{subtitle}</p>
                 ) : null}
               </div>
               <IconButton label="Close" onClick={onClose}>
@@ -135,7 +135,7 @@ export function Sheet({
             </div>
 
             {footer ? (
-              <footer className="border-line bg-surface/40 border-t px-5 py-3.5">
+              <footer className="border-t border-line bg-surface/40 px-5 py-3.5">
                 {footer}
               </footer>
             ) : null}

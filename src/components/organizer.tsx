@@ -96,7 +96,7 @@ function KindPicker({
       disabled={disabled}
       aria-label="Folder for this file"
       onChange={(event) => onChange(event.target.value as OrganizeKind)}
-      className="bg-surface-2 border-line text-ink rounded-control focus:border-accent shrink-0 border px-2 py-1 text-[12.5px] outline-none transition-colors disabled:opacity-55"
+      className="shrink-0 rounded-control border border-line bg-surface-2 px-2 py-1 text-[12.5px] text-ink transition-colors outline-none focus:border-accent disabled:opacity-55"
     >
       {KIND_ORDER.map((kind) => (
         <option key={kind} value={kind}>
@@ -123,33 +123,33 @@ function EntryRow({
   const selectable = !entry.blocked && !entry.settled;
 
   return (
-    <li className="border-line flex items-start gap-3 border-t px-3.5 py-3 first:border-t-0">
+    <li className="flex items-start gap-3 border-t border-line px-3.5 py-3 first:border-t-0">
       <input
         type="checkbox"
         id={`organize-${entry.id}`}
         checked={checked}
         disabled={!selectable || busy}
         onChange={(event) => onToggle(entry.id, event.target.checked)}
-        className="accent-accent mt-0.5 size-4 shrink-0 disabled:opacity-40"
+        className="mt-0.5 size-4 shrink-0 accent-accent disabled:opacity-40"
       />
 
       <div className="min-w-0 flex-1">
         <label
           htmlFor={`organize-${entry.id}`}
-          className="text-ink block truncate text-[13.5px] font-medium"
+          className="block truncate text-[13.5px] font-medium text-ink"
           title={entry.title}
         >
           {entry.title}
         </label>
 
-        <p className="text-muted mt-0.5 text-[12px] leading-snug">
+        <p className="mt-0.5 text-[12px] leading-snug text-muted">
           {entry.evidence}
           {entry.overridden ? " · you set this" : ""}
           {entry.fileSize ? ` · ${formatBytes(entry.fileSize)}` : ""}
         </p>
 
         {entry.blocked ? (
-          <p className="text-danger mt-1 flex items-start gap-1.5 text-[12px] leading-snug">
+          <p className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-danger">
             <WarningCircleIcon
               size={13}
               className="mt-px shrink-0"
@@ -158,27 +158,27 @@ function EntryRow({
             {entry.blocked}
           </p>
         ) : entry.settled ? (
-          <p className="text-muted mt-1 flex items-center gap-1.5 font-mono text-[11.5px]">
+          <p className="mt-1 flex items-center gap-1.5 font-mono text-[11.5px] text-muted">
             <CheckCircleIcon
               size={13}
-              className="text-accent shrink-0"
+              className="shrink-0 text-accent"
               aria-hidden
             />
             Already here
           </p>
         ) : (
           <>
-            <p className="text-muted mt-1 flex min-w-0 items-center gap-1.5 font-mono text-[11.5px]">
+            <p className="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-[11.5px] text-muted">
               <span className="truncate" title={entry.from}>
                 {entry.from}
               </span>
               <ArrowRightIcon size={12} className="shrink-0" aria-hidden />
-              <span className="text-ink truncate" title={entry.to}>
+              <span className="truncate text-ink" title={entry.to}>
                 {entry.to}
               </span>
             </p>
             {entry.filed ? (
-              <p className="text-muted mt-1 text-[11.5px] leading-snug">
+              <p className="mt-1 text-[11.5px] leading-snug text-muted">
                 Already filed somewhere else. Tick it only if you want it moved
                 again.
               </p>
@@ -224,12 +224,12 @@ function FolderGroup({
   const bodyId = `organize-group-${kind}`;
 
   return (
-    <section className="border-line bg-surface rounded-card border">
+    <section className="rounded-card border border-line bg-surface">
       <div className="flex items-center gap-2.5 px-3.5 py-3">
-        <Icon size={16} className="text-muted shrink-0" aria-hidden />
-        <h2 className="text-ink min-w-0 flex-1 text-[13.5px] font-semibold">
+        <Icon size={16} className="shrink-0 text-muted" aria-hidden />
+        <h2 className="min-w-0 flex-1 text-[13.5px] font-semibold text-ink">
           {KIND_LABELS[kind]}
-          <span className="text-muted ml-2 font-mono text-[11.5px] font-normal">
+          <span className="ml-2 font-mono text-[11.5px] font-normal text-muted">
             {picked > 0 ? `${picked} of ${movable.length}` : entries.length}
           </span>
         </h2>
@@ -244,7 +244,7 @@ function FolderGroup({
                 picked < movable.length,
               )
             }
-            className="text-muted hover:text-ink rounded-[7px] px-2 py-1 text-[12px] font-medium transition-colors disabled:opacity-45"
+            className="rounded-[7px] px-2 py-1 text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:opacity-45"
           >
             {picked < movable.length ? "Select all" : "Clear"}
           </button>
@@ -255,7 +255,7 @@ function FolderGroup({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => setOpen((value) => !value)}
-          className="text-muted hover:text-ink hover:bg-surface-2 shrink-0 rounded-[7px] p-1 transition-colors"
+          className="shrink-0 rounded-[7px] p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
         >
           <CaretDownIcon
             size={14}
@@ -277,7 +277,7 @@ function FolderGroup({
         style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >
         <div className="overflow-hidden">
-          <ul className="border-line border-t">
+          <ul className="border-t border-line">
             {entries.map((entry) => (
               <EntryRow
                 key={entry.id}
@@ -309,8 +309,8 @@ function ConfirmPanel({
   onConfirm: () => void;
 }) {
   return (
-    <div className="border-accent bg-surface rounded-card flex flex-col gap-3 border p-3.5">
-      <p className="text-ink text-[14px] font-medium">
+    <div className="flex flex-col gap-3 rounded-card border border-accent bg-surface p-3.5">
+      <p className="text-[14px] font-medium text-ink">
         Move {total} {total === 1 ? "file" : "files"}
       </p>
 
@@ -318,7 +318,7 @@ function ConfirmPanel({
         {counts.map(({ kind, count, folder }) => (
           <li
             key={kind}
-            className="text-muted flex items-center gap-2 font-mono text-[12.5px]"
+            className="flex items-center gap-2 font-mono text-[12.5px] text-muted"
           >
             <span className="text-ink">{count}</span>
             <ArrowRightIcon size={12} aria-hidden />
@@ -329,7 +329,7 @@ function ConfirmPanel({
         ))}
       </ul>
 
-      <p className="text-muted text-[12.5px] leading-snug">
+      <p className="text-[12.5px] leading-snug text-muted">
         Files are moved inside the output folder. Nothing is deleted, nothing is
         overwritten, and a name already taken gets a number instead.
       </p>
@@ -341,7 +341,7 @@ function ConfirmPanel({
           type="button"
           onClick={onBack}
           disabled={busy}
-          className="border-line text-ink hover:border-muted rounded-control border px-3.5 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+          className="rounded-control border border-line px-3.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted disabled:opacity-45"
         >
           Back
         </button>
@@ -349,7 +349,7 @@ function ConfirmPanel({
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="bg-accent text-accent-ink rounded-control flex flex-1 items-center justify-center gap-2 px-3.5 py-2 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+          className="flex flex-1 items-center justify-center gap-2 rounded-control bg-accent px-3.5 py-2 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
         >
           {busy ? (
             <SpinnerGapIcon size={16} className="motion-safe:animate-spin" />
@@ -375,7 +375,7 @@ function ReportPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="border-line bg-surface rounded-card border">
+      <div className="rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 px-3.5 py-3">
           {failed.length === 0 ? (
             <CheckCircleIcon size={16} weight="fill" className="text-accent" />
@@ -386,30 +386,30 @@ function ReportPanel({
               className="text-danger"
             />
           )}
-          <h2 className="text-ink text-[13.5px] font-semibold">
+          <h2 className="text-[13.5px] font-semibold text-ink">
             {moved.length} moved
             {failed.length > 0 ? `, ${failed.length} left alone` : ""}
           </h2>
         </div>
 
-        <ul className="border-line border-t">
+        <ul className="border-t border-line">
           {results.map((result) => (
             <li
               key={result.id}
-              className="border-line flex flex-col gap-1 border-t px-3.5 py-2.5 first:border-t-0"
+              className="flex flex-col gap-1 border-t border-line px-3.5 py-2.5 first:border-t-0"
             >
-              <p className="text-ink truncate text-[13px]" title={result.title}>
+              <p className="truncate text-[13px] text-ink" title={result.title}>
                 {result.title}
               </p>
-              <p className="text-muted flex min-w-0 items-center gap-1.5 font-mono text-[11.5px]">
+              <p className="flex min-w-0 items-center gap-1.5 font-mono text-[11.5px] text-muted">
                 <span className="truncate">{result.from || "unknown"}</span>
                 <ArrowRightIcon size={12} className="shrink-0" aria-hidden />
-                <span className={result.ok ? "text-ink truncate" : "truncate"}>
+                <span className={result.ok ? "truncate text-ink" : "truncate"}>
                   {result.ok ? result.to : "stayed put"}
                 </span>
               </p>
               {result.error ? (
-                <p className="text-danger text-[12px] leading-snug">
+                <p className="text-[12px] leading-snug text-danger">
                   {result.error}
                 </p>
               ) : null}
@@ -421,7 +421,7 @@ function ReportPanel({
       <button
         type="button"
         onClick={onDone}
-        className="border-line text-ink hover:border-muted rounded-control self-start border px-3.5 py-2 text-[13.5px] font-medium transition-colors"
+        className="self-start rounded-control border border-line px-3.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted"
       >
         Back to the list
       </button>
@@ -441,10 +441,10 @@ function Loading() {
 
 function Empty() {
   return (
-    <div className="border-line rounded-card flex flex-col items-center gap-2 border border-dashed px-6 py-14 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line px-6 py-14 text-center">
       <FolderOpenIcon size={26} className="text-muted" aria-hidden />
-      <p className="text-ink text-[15px] font-medium">Nothing to file yet</p>
-      <p className="text-muted max-w-sm text-[13px] leading-snug">
+      <p className="text-[15px] font-medium text-ink">Nothing to file yet</p>
+      <p className="max-w-sm text-[13px] leading-snug text-muted">
         Finished downloads show up here, each read with ffprobe so the folder it
         goes to comes from the file itself and not its name.
       </p>
@@ -639,19 +639,19 @@ export function Organizer() {
   return (
     <div className="mx-auto flex w-full max-w-xl min-w-0 flex-1 flex-col gap-4 px-5 py-16 sm:px-8 sm:py-24">
       <div className="mb-1 flex flex-col gap-2">
-        <h1 className="text-ink text-[34px] leading-[1.05] font-semibold tracking-tight sm:text-[42px]">
+        <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight text-ink sm:text-[42px]">
           One folder each.
           <br />
           <span className="text-accent">Nothing lost.</span>
         </h1>
-        <p className="text-muted text-[14px]">
+        <p className="text-[14px] text-muted">
           Every download sits in a folder of its own. Group them by what they
           actually are — read from the file, not its name.
         </p>
       </div>
 
       {error ? (
-        <p role="alert" className="text-danger text-[13px] leading-snug">
+        <p role="alert" className="text-[13px] leading-snug text-danger">
           {error}
         </p>
       ) : null}
@@ -699,7 +699,7 @@ export function Organizer() {
               type="button"
               onClick={() => setStage("confirm")}
               disabled={chosen.length === 0 || busy}
-              className="bg-accent text-accent-ink rounded-control flex items-center justify-center gap-2 px-3.5 py-2.5 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+              className="flex items-center justify-center gap-2 rounded-control bg-accent px-3.5 py-2.5 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
             >
               <FoldersIcon size={16} weight="bold" />
               {chosen.length === 0

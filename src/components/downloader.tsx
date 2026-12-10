@@ -591,7 +591,7 @@ export function Downloader() {
         <div
           aria-hidden
           className={[
-            "bg-canvas/70 pointer-events-none fixed inset-0 z-30 backdrop-blur-md",
+            "pointer-events-none fixed inset-0 z-30 bg-canvas/70 backdrop-blur-md",
             "transition-opacity duration-300 motion-reduce:transition-none",
             probing ? "opacity-100" : "opacity-0",
           ].join(" ")}
@@ -615,12 +615,12 @@ export function Downloader() {
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               className="mb-1 flex flex-col gap-2"
             >
-              <h1 className="text-ink text-[34px] leading-[1.05] font-semibold tracking-tight sm:text-[42px]">
+              <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight text-ink sm:text-[42px]">
                 You need it?
                 <br />
                 <span className="text-accent">Download it.</span>
               </h1>
-              <p className="text-muted text-[14px]">
+              <p className="text-[14px] text-muted">
                 Five platforms. Full quality. All local.
               </p>
             </motion.div>
@@ -638,7 +638,7 @@ export function Downloader() {
         >
           <LinkSimpleIcon
             size={probing ? 20 : 18}
-            className="text-muted pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted"
           />
           <input
             id="url"
@@ -655,7 +655,7 @@ export function Downloader() {
             onChange={(event) => handleUrlChange(event.target.value)}
             ref={inputRef}
             className={[
-              "bg-surface border-line text-ink placeholder:text-muted rounded-card focus:border-accent w-full border pl-11 outline-none transition-[padding,font-size,color,border-color] duration-300",
+              "w-full rounded-card border border-line bg-surface pl-11 text-ink transition-[padding,font-size,color,border-color] duration-300 outline-none placeholder:text-muted focus:border-accent",
               probing ? "py-6 pr-28 text-[19px]" : "py-4 text-[16px]",
               !probing && draft.url.length === 0 ? "pr-24" : "",
               !probing && draft.url.length > 0 ? "pr-12" : "",
@@ -669,7 +669,7 @@ export function Downloader() {
               <button
                 type="button"
                 onClick={clearLink}
-                className="text-muted hover:text-ink flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[13px] font-medium transition-colors"
+                className="flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
               >
                 <SpinnerGapIcon
                   size={15}
@@ -682,7 +682,7 @@ export function Downloader() {
               <button
                 type="button"
                 onClick={pasteFromClipboard}
-                className="text-muted hover:text-ink flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[13px] font-medium transition-colors"
+                className="flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
               >
                 <ClipboardIcon size={15} aria-hidden />
                 Paste
@@ -692,7 +692,7 @@ export function Downloader() {
                 type="button"
                 onClick={clearLink}
                 aria-label="Clear the link"
-                className="text-muted hover:text-ink hover:bg-surface-2 flex items-center justify-center rounded-[8px] p-1.5 transition-colors"
+                className="flex items-center justify-center rounded-[8px] p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
               >
                 <XIcon size={16} weight="bold" />
               </button>
@@ -701,7 +701,7 @@ export function Downloader() {
         </motion.div>
 
         {pasteError ? (
-          <p role="alert" className="text-danger text-[13px] leading-snug">
+          <p role="alert" className="text-[13px] leading-snug text-danger">
             {pasteError}
           </p>
         ) : null}
@@ -709,7 +709,7 @@ export function Downloader() {
         {/* The parser owns this wording, so the list of platforms cannot drift
           between the check and the message. */}
         {showLinkError && "error" in linkCheck ? (
-          <p role="alert" className="text-danger text-[13px] leading-snug">
+          <p role="alert" className="text-[13px] leading-snug text-danger">
             {linkCheck.error}
           </p>
         ) : null}
@@ -728,7 +728,7 @@ export function Downloader() {
               animate={{ opacity: 1, y: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="border-line bg-surface rounded-card flex gap-3.5 border p-3"
+              className="flex gap-3.5 rounded-card border border-line bg-surface p-3"
             >
               {meta.thumbnail ? (
                 // Thumbnails come from several CDN hosts, so a plain img avoids
@@ -737,14 +737,14 @@ export function Downloader() {
                 <img
                   src={meta.thumbnail}
                   alt=""
-                  className="bg-surface-2 h-[62px] w-28 shrink-0 rounded-[8px] object-cover"
+                  className="h-[62px] w-28 shrink-0 rounded-[8px] bg-surface-2 object-cover"
                 />
               ) : null}
               <div className="min-w-0 flex-1 self-center">
-                <p className="text-ink line-clamp-2 text-[14px] leading-snug font-medium">
+                <p className="line-clamp-2 text-[14px] leading-snug font-medium text-ink">
                   {meta.title}
                 </p>
-                <p className="text-muted mt-1 text-[12.5px]">
+                <p className="mt-1 text-[12.5px] text-muted">
                   {[meta.uploader, formatDuration(meta.duration)]
                     .filter(Boolean)
                     .join(" · ")}
@@ -757,7 +757,7 @@ export function Downloader() {
               initial={reduce ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="text-muted border-line rounded-card border border-dashed px-3.5 py-3 text-[13px] leading-snug"
+              className="rounded-card border border-dashed border-line px-3.5 py-3 text-[13px] leading-snug text-muted"
             >
               No preview available. {current.message} You can still try the
               download.
@@ -778,7 +778,7 @@ export function Downloader() {
               className="flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="text-muted text-[13px]">
+                <span className="text-[13px] text-muted">
                   {chosenNums.length > 0
                     ? `${chosenNums.length} of ${items.length} selected`
                     : `This post has ${items.length} items. Pick what you want.`}
@@ -791,7 +791,7 @@ export function Downloader() {
                       allChosen,
                     )
                   }
-                  className="text-muted hover:text-ink hover:bg-surface-2 shrink-0 rounded-[8px] px-2 py-1 text-[12.5px] font-medium transition-colors"
+                  className="shrink-0 rounded-[8px] px-2 py-1 text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink"
                 >
                   {allChosen ? "Clear all" : "Select all"}
                 </button>
@@ -812,7 +812,7 @@ export function Downloader() {
                       aria-label={`Item ${item.num}, ${item.kind}`}
                       onClick={() => toggleItem(item.num)}
                       className={[
-                        "rounded-control relative flex aspect-square items-center justify-center overflow-hidden border transition-colors",
+                        "relative flex aspect-square items-center justify-center overflow-hidden rounded-control border transition-colors",
                         chosen
                           ? "border-accent bg-surface-2"
                           : "border-line bg-surface hover:border-muted",
@@ -829,16 +829,16 @@ export function Downloader() {
                       ) : (
                         <FilmSlateIcon size={20} className="text-muted" />
                       )}
-                      <span className="bg-canvas/75 text-ink absolute top-1 left-1 rounded-[6px] px-1.5 py-px font-mono text-[11px]">
+                      <span className="absolute top-1 left-1 rounded-[6px] bg-canvas/75 px-1.5 py-px font-mono text-[11px] text-ink">
                         {item.num}
                       </span>
                       {chosen ? (
-                        <span className="bg-accent text-accent-ink absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full">
+                        <span className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-ink">
                           <CheckIcon size={12} weight="bold" />
                         </span>
                       ) : null}
                       {item.width && item.height ? (
-                        <span className="bg-canvas/75 text-muted absolute right-1 bottom-1 rounded-[6px] px-1.5 py-px font-mono text-[10px]">
+                        <span className="absolute right-1 bottom-1 rounded-[6px] bg-canvas/75 px-1.5 py-px font-mono text-[10px] text-muted">
                           {item.width}×{item.height}
                         </span>
                       ) : null}
@@ -847,7 +847,7 @@ export function Downloader() {
                 })}
               </div>
               {chosenNums.length > 0 ? (
-                <p className="text-muted text-[12.5px] leading-snug">
+                <p className="text-[12.5px] leading-snug text-muted">
                   {chosenNums.length === 1
                     ? `Item ${chosenNums[0]}, downloaded at full size.`
                     : `${chosenNums.length} items, downloaded at full size and bundled into one zip.`}
@@ -897,7 +897,7 @@ export function Downloader() {
                         />
                         {/* Said before the download, not after 500 MB have landed. */}
                         {needsExternalPlayer ? (
-                          <p className="text-muted text-[12.5px] leading-snug">
+                          <p className="text-[12.5px] leading-snug text-muted">
                             YouTube only offers H.264 up to 1080p, so this one
                             arrives as VP9 or AV1. QuickTime will refuse it. VLC
                             and IINA play it as is.
@@ -914,7 +914,7 @@ export function Downloader() {
                         options={AUDIO_OPTIONS}
                         disabled={submitting}
                       />
-                      <p className="text-muted text-[12.5px] leading-snug">
+                      <p className="text-[12.5px] leading-snug text-muted">
                         {AUDIO_NOTES[draft.audioFormat]}
                       </p>
                     </>
@@ -929,9 +929,9 @@ export function Downloader() {
                     onClick={() => patch({ clipOn: !draft.clipOn })}
                     aria-pressed={draft.clipOn}
                     className={[
-                      "rounded-control flex w-fit items-center gap-2 border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                      "flex w-fit items-center gap-2 rounded-control border px-3 py-1.5 text-[13px] font-medium transition-colors",
                       draft.clipOn
-                        ? "border-accent text-ink bg-surface"
+                        ? "border-accent bg-surface text-ink"
                         : "border-line text-muted hover:text-ink",
                     ].join(" ")}
                   >
@@ -998,7 +998,7 @@ export function Downloader() {
               {formError ? (
                 <p
                   role="alert"
-                  className="text-danger text-[13px] leading-snug"
+                  className="text-[13px] leading-snug text-danger"
                 >
                   {formError}
                 </p>
@@ -1016,7 +1016,7 @@ export function Downloader() {
                   // nothing to download until the user picks at least one item.
                   (multiItem && chosenNums.length === 0)
                 }
-                className="bg-accent text-accent-ink rounded-control flex items-center justify-center gap-2 px-4 py-3 text-[15px] font-semibold whitespace-nowrap transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex items-center justify-center gap-2 rounded-control bg-accent px-4 py-3 text-[15px] font-semibold whitespace-nowrap text-accent-ink transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting ? (
                   <SpinnerGapIcon
@@ -1046,7 +1046,7 @@ export function Downloader() {
             aria-hidden
             onClick={() => setHistoryOpen(false)}
             className={[
-              "bg-canvas/60 fixed inset-0 z-30 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none",
+              "fixed inset-0 z-30 bg-canvas/60 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none",
               historyOpen ? "opacity-100" : "pointer-events-none opacity-0",
             ].join(" ")}
           />
@@ -1056,16 +1056,16 @@ export function Downloader() {
               the page. Sticky stays in the flow: it hugs the bottom of the
               viewport while there is page below it, then parks in its natural
               place above the footer once you reach the end. */}
-          <section className="border-line bg-canvas/95 sticky bottom-[var(--player-h)] z-40 border-t backdrop-blur-md">
+          <section className="sticky bottom-[var(--player-h)] z-40 border-t border-line bg-canvas/95 backdrop-blur-md">
             <button
               type="button"
               onClick={() => setHistoryOpen((open) => !open)}
               aria-expanded={historyOpen}
               className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 py-3.5 text-left sm:px-8"
             >
-              <span className="text-ink flex items-center gap-2 text-[13.5px] font-medium">
+              <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
                 Downloads
-                <span className="bg-surface-2 text-muted rounded-full px-1.5 py-px font-mono text-[11px]">
+                <span className="rounded-full bg-surface-2 px-1.5 py-px font-mono text-[11px] text-muted">
                   {jobs.length}
                 </span>
                 {runningJobs > 0 ? (
@@ -1099,7 +1099,7 @@ export function Downloader() {
                 <div
                   role="radiogroup"
                   aria-label="Layout"
-                  className="border-line mx-auto flex w-full max-w-5xl justify-end gap-1 border-t px-5 py-2 sm:px-8"
+                  className="mx-auto flex w-full max-w-5xl justify-end gap-1 border-t border-line px-5 py-2 sm:px-8"
                 >
                   {(
                     [

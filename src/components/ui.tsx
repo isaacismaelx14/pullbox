@@ -20,17 +20,17 @@ export function Field({
     <div className="flex flex-col gap-2">
       <label
         htmlFor={htmlFor}
-        className="text-ink text-[13px] font-medium tracking-tight"
+        className="text-[13px] font-medium tracking-tight text-ink"
       >
         {label}
       </label>
       {children}
       {error ? (
-        <p role="alert" className="text-danger text-[13px] leading-snug">
+        <p role="alert" className="text-[13px] leading-snug text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-muted text-[13px] leading-snug">{hint}</p>
+        <p className="text-[13px] leading-snug text-muted">{hint}</p>
       ) : null}
     </div>
   );
@@ -60,7 +60,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={labelledBy ? undefined : name}
       aria-labelledby={labelledBy}
-      className="border-line bg-surface-2 rounded-control grid gap-1 border p-1"
+      className="grid gap-1 rounded-control border border-line bg-surface-2 p-1"
       style={{
         gridTemplateColumns: `repeat(${Math.min(options.length, 4)}, minmax(0, 1fr))`,
       }}
@@ -80,7 +80,7 @@ export function Segmented<T extends string>({
               "disabled:cursor-not-allowed disabled:opacity-55",
               active
                 ? "bg-accent text-accent-ink"
-                : "text-muted hover:text-ink hover:bg-surface",
+                : "text-muted hover:bg-surface hover:text-ink",
             ].join(" ")}
           >
             {option.label}
@@ -106,10 +106,10 @@ export function ProgressBar({
       <div
         role="progressbar"
         aria-label="Working"
-        className="bg-surface-2 h-1.5 w-full overflow-hidden rounded-full"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
       >
         <motion.div
-          className="bg-accent h-full w-1/3 rounded-full"
+          className="h-full w-1/3 rounded-full bg-accent"
           animate={reduce ? { opacity: 0.6 } : { x: ["-100%", "300%"] }}
           transition={
             reduce
@@ -127,11 +127,11 @@ export function ProgressBar({
       aria-valuenow={Math.round(value)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className="bg-surface-2 h-1.5 w-full overflow-hidden rounded-full"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
     >
       {/* Animating transform keeps this off the layout path. */}
       <motion.div
-        className="bg-accent h-full w-full origin-left rounded-full"
+        className="h-full w-full origin-left rounded-full bg-accent"
         initial={false}
         animate={{ scaleX: value / 100 }}
         transition={
@@ -145,9 +145,9 @@ export function ProgressBar({
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`bg-surface-2 relative overflow-hidden rounded-[8px] ${className}`}
+      className={`relative overflow-hidden rounded-[8px] bg-surface-2 ${className}`}
     >
-      <div className="via-line/60 absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent to-transparent" />
+      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-line/60 to-transparent" />
       <style>{`@keyframes shimmer{100%{transform:translateX(100%)}}`}</style>
     </div>
   );
@@ -179,7 +179,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={[
-        "text-muted hover:bg-surface-2 hover:text-ink rounded-control",
+        "rounded-control text-muted hover:bg-surface-2 hover:text-ink",
         "flex size-8 shrink-0 items-center justify-center transition",
         "disabled:pointer-events-none disabled:opacity-35",
         className,

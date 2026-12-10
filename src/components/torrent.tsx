@@ -110,7 +110,7 @@ function SharingStatus({
     <div
       role="group"
       aria-label="Sharing"
-      className="border-line flex min-w-0 items-center gap-2.5 border-b pb-3"
+      className="flex min-w-0 items-center gap-2.5 border-b border-line pb-3"
     >
       <span aria-hidden className={uploading ? "text-accent" : "text-muted"}>
         {uploading ? (
@@ -119,7 +119,7 @@ function SharingStatus({
           <ProhibitIcon size={16} />
         )}
       </span>
-      <p className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">
+      <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
         {label}
       </p>
       <IconButton label="Torrent settings" onClick={onOpenSettings}>
@@ -160,19 +160,19 @@ function TorrentSettingsSheet({
       }
     >
       <div className="flex flex-col gap-4">
-        <label className="border-line bg-surface rounded-card flex cursor-pointer items-start gap-3 border p-3.5">
+        <label className="flex cursor-pointer items-start gap-3 rounded-card border border-line bg-surface p-3.5">
           <input
             type="checkbox"
             checked={seedAll}
             disabled={disabled}
             onChange={(event) => onSeedAll(event.target.checked)}
-            className="accent-accent mt-0.5 size-4 shrink-0 disabled:opacity-45"
+            className="mt-0.5 size-4 shrink-0 accent-accent disabled:opacity-45"
           />
           <span className="min-w-0 flex-1">
-            <span className="text-ink block text-[14px] font-medium">
+            <span className="block text-[14px] font-medium text-ink">
               Share everything
             </span>
-            <span className="text-muted mt-1 block text-[13px] leading-snug">
+            <span className="mt-1 block text-[13px] leading-snug text-muted">
               {seedAll
                 ? "Finished torrents stay in the swarm and upload to other people."
                 : "Every torrent downloads, finishes and stops. Nothing is uploaded."}
@@ -180,12 +180,12 @@ function TorrentSettingsSheet({
           </span>
         </label>
 
-        <p className="text-muted border-line rounded-control border border-dashed p-3 text-[12.5px] leading-snug">
+        <p className="rounded-control border border-dashed border-line p-3 text-[12.5px] leading-snug text-muted">
           {FREELOADING}
         </p>
 
         {error ? (
-          <p role="alert" className="text-danger text-[13px] leading-snug">
+          <p role="alert" className="text-[13px] leading-snug text-danger">
             {error}
           </p>
         ) : null}
@@ -244,7 +244,7 @@ function TorrentRow({
   }
 
   return (
-    <li className="border-line bg-surface rounded-card border p-3.5">
+    <li className="rounded-card border border-line bg-surface p-3.5">
       <div className="flex min-w-0 items-start gap-2.5">
         <span className="mt-0.5 shrink-0">
           <StateMark torrent={torrent} />
@@ -252,12 +252,12 @@ function TorrentRow({
 
         <div className="min-w-0 flex-1">
           <p
-            className="text-ink truncate text-[14px] font-medium"
+            className="truncate text-[14px] font-medium text-ink"
             title={torrent.name}
           >
             {torrent.name}
           </p>
-          <div className="text-muted mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted">
             <span>{STATE_LABELS[torrent.state]}</span>
             <span className="font-mono">
               {formatBytes(torrent.progressBytes) || "0 B"}
@@ -299,7 +299,7 @@ function TorrentRow({
             percent={percent}
             indeterminate={torrent.state === "initializing"}
           />
-          <div className="text-muted flex justify-between font-mono text-[12px]">
+          <div className="flex justify-between font-mono text-[12px] text-muted">
             <span>
               {percent !== null ? `${percent.toFixed(0)}%` : "Checking"}
               {eta !== null ? ` · ${formatDuration(eta)} left` : ""}
@@ -319,12 +319,12 @@ function TorrentRow({
       ) : null}
 
       {torrent.error ? (
-        <p className="text-danger mt-2.5 text-[13px] leading-snug">
+        <p className="mt-2.5 text-[13px] leading-snug text-danger">
           {torrent.error}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-danger mt-2.5 text-[13px] leading-snug">
+        <p role="alert" className="mt-2.5 text-[13px] leading-snug text-danger">
           {error}
         </p>
       ) : null}
@@ -335,10 +335,10 @@ function TorrentRow({
           onClick={() => void run("sharing")}
           disabled={busy}
           className={[
-            "rounded-control flex min-w-0 flex-1 items-center justify-center gap-2 px-3 py-2 text-[13.5px] transition-colors disabled:opacity-45",
+            "flex min-w-0 flex-1 items-center justify-center gap-2 rounded-control px-3 py-2 text-[13.5px] transition-colors disabled:opacity-45",
             torrent.sharing
-              ? "bg-accent text-accent-ink font-semibold"
-              : "border-line text-ink hover:border-muted border font-medium",
+              ? "bg-accent font-semibold text-accent-ink"
+              : "border border-line font-medium text-ink hover:border-muted",
           ].join(" ")}
         >
           <ShareNetworkIcon
@@ -353,7 +353,7 @@ function TorrentRow({
           onClick={() => void run("paused")}
           disabled={busy}
           aria-label={torrent.paused ? "Resume" : "Pause"}
-          className="border-line text-muted hover:text-ink hover:border-muted rounded-control flex items-center justify-center border px-3 py-2 transition-colors disabled:opacity-45"
+          className="flex items-center justify-center rounded-control border border-line px-3 py-2 text-muted transition-colors hover:border-muted hover:text-ink disabled:opacity-45"
         >
           {torrent.paused ? (
             <PlayIcon size={15} weight="fill" />
@@ -368,7 +368,7 @@ function TorrentRow({
           disabled={busy}
           aria-label="Remove from the list"
           title="Removes it from this list. The downloaded files stay on disk."
-          className="border-line text-muted hover:text-danger hover:border-danger rounded-control flex items-center justify-center border px-3 py-2 transition-colors disabled:opacity-45"
+          className="flex items-center justify-center rounded-control border border-line px-3 py-2 text-muted transition-colors hover:border-danger hover:text-danger disabled:opacity-45"
         >
           <TrashIcon size={15} />
         </button>
@@ -395,16 +395,16 @@ function PreviewCard({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="border-line bg-surface rounded-card border p-3.5">
-      <p className="text-ink text-[14px] font-medium" title={preview.name}>
+    <div className="rounded-card border border-line bg-surface p-3.5">
+      <p className="text-[14px] font-medium text-ink" title={preview.name}>
         {preview.name}
       </p>
-      <p className="text-muted mt-1 font-mono text-[12.5px]">
+      <p className="mt-1 font-mono text-[12.5px] text-muted">
         {formatBytes(preview.totalBytes)} · {preview.files.length}{" "}
         {preview.files.length === 1 ? "file" : "files"}
       </p>
       <p
-        className="text-muted mt-1 truncate text-[12.5px]"
+        className="mt-1 truncate text-[12.5px] text-muted"
         title={preview.outputDir}
       >
         Into {preview.outputDir}
@@ -414,7 +414,7 @@ function PreviewCard({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="text-muted hover:text-ink mt-2.5 flex items-center gap-1.5 text-[13px] transition-colors"
+        className="mt-2.5 flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-ink"
       >
         <FilesIcon size={14} aria-hidden />
         {open ? "Hide files" : "Show files"}
@@ -436,7 +436,7 @@ function PreviewCard({
           {preview.files.map((file) => (
             <li
               key={file.path}
-              className="text-muted flex gap-3 pt-2 font-mono text-[12px]"
+              className="flex gap-3 pt-2 font-mono text-[12px] text-muted"
             >
               <span className="min-w-0 flex-1 truncate" title={file.path}>
                 {file.path}
@@ -452,7 +452,7 @@ function PreviewCard({
           type="button"
           onClick={onStart}
           disabled={busy}
-          className="bg-accent text-accent-ink rounded-control flex flex-1 items-center justify-center gap-2 px-3 py-2 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+          className="flex flex-1 items-center justify-center gap-2 rounded-control bg-accent px-3 py-2 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
         >
           <ArrowDownIcon size={15} weight="bold" />
           Download
@@ -461,7 +461,7 @@ function PreviewCard({
           type="button"
           onClick={onDiscard}
           disabled={busy}
-          className="border-line text-muted hover:text-ink hover:border-muted rounded-control border px-3 py-2 text-[13.5px] transition-colors disabled:opacity-45"
+          className="rounded-control border border-line px-3 py-2 text-[13.5px] text-muted transition-colors hover:border-muted hover:text-ink disabled:opacity-45"
         >
           Cancel
         </button>
@@ -614,12 +614,12 @@ export function Torrent() {
     <div className="mx-auto flex w-full max-w-xl min-w-0 flex-1 flex-col gap-4 px-5 py-16 sm:px-8 sm:py-24">
       {idle ? (
         <div className="mb-1 flex flex-col gap-2">
-          <h1 className="text-ink text-[34px] leading-[1.05] font-semibold tracking-tight sm:text-[42px]">
+          <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight text-ink sm:text-[42px]">
             Paste a magnet.
             <br />
             <span className="text-accent">Download only.</span>
           </h1>
-          <p className="text-muted text-[14px]">
+          <p className="text-[14px] text-muted">
             Torrents finish and stop. Sharing is a button, not a default.
           </p>
         </div>
@@ -628,7 +628,7 @@ export function Torrent() {
       {engineError ? (
         <p
           role="alert"
-          className="text-muted border-line rounded-card flex gap-2.5 border border-dashed px-3.5 py-3 text-[13px] leading-snug"
+          className="flex gap-2.5 rounded-card border border-dashed border-line px-3.5 py-3 text-[13px] leading-snug text-muted"
         >
           <WarningCircleIcon size={16} className="mt-px shrink-0" aria-hidden />
           {engineError}
@@ -672,7 +672,7 @@ export function Torrent() {
             <button
               type="submit"
               disabled={pending || link.trim().length === 0}
-              className="bg-accent text-accent-ink rounded-control flex shrink-0 items-center gap-2 px-4 text-[14px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+              className="flex shrink-0 items-center gap-2 rounded-control bg-accent px-4 text-[14px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
             >
               {pending ? (
                 <SpinnerGapIcon
@@ -708,7 +708,7 @@ export function Torrent() {
             void acceptFile(event.dataTransfer.files?.[0]);
           }}
           className={[
-            "rounded-card flex w-full cursor-pointer items-center justify-center gap-2 border border-dashed px-6 py-5 text-center text-[13px] transition-colors",
+            "flex w-full cursor-pointer items-center justify-center gap-2 rounded-card border border-dashed px-6 py-5 text-center text-[13px] transition-colors",
             dragging
               ? "border-accent bg-surface text-ink"
               : "border-line text-muted hover:border-muted",
@@ -745,7 +745,7 @@ export function Torrent() {
 
       {snapshot ? (
         <p
-          className="text-muted truncate text-[12.5px]"
+          className="truncate text-[12.5px] text-muted"
           title={snapshot.status.outputDir}
         >
           {snapshot.status.engine} {snapshot.status.version} · saving to{" "}

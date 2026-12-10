@@ -164,7 +164,7 @@ export function JobCard({
       animate={{ opacity: 1, y: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      className="border-line bg-surface rounded-card border p-3.5"
+      className="rounded-card border border-line bg-surface p-3.5"
     >
       <div className="flex gap-3">
         {job.thumbnail ? (
@@ -175,18 +175,18 @@ export function JobCard({
             src={job.thumbnail}
             alt=""
             loading="lazy"
-            className="bg-surface-2 h-12 w-20 shrink-0 rounded-[8px] object-cover"
+            className="h-12 w-20 shrink-0 rounded-[8px] bg-surface-2 object-cover"
           />
         ) : null}
 
         <div className="min-w-0 flex-1">
           <p
-            className="text-ink truncate text-[14px] font-medium"
+            className="truncate text-[14px] font-medium text-ink"
             title={job.title}
           >
             {job.title}
           </p>
-          <div className="text-muted mt-1 flex items-center gap-1.5 text-[12.5px]">
+          <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
             <SourceMark source={job.source} />
             <StatusMark status={job.status} />
             <span>{LABELS[job.status]}</span>
@@ -209,7 +209,7 @@ export function JobCard({
             percent={job.percent}
             indeterminate={job.status === "processing"}
           />
-          <div className="text-muted flex justify-between font-mono text-[12px]">
+          <div className="flex justify-between font-mono text-[12px] text-muted">
             <span>
               {job.percent !== null ? `${job.percent.toFixed(0)}%` : "Working"}
               {transferred && total ? ` · ${transferred} of ${total}` : ""}
@@ -223,13 +223,13 @@ export function JobCard({
       ) : null}
 
       {job.status === "error" && job.error ? (
-        <p className="text-danger mt-2.5 text-[13px] leading-snug">
+        <p className="mt-2.5 text-[13px] leading-snug text-danger">
           {job.error}
         </p>
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="text-danger mt-2.5 text-[13px] leading-snug">
+        <p role="alert" className="mt-2.5 text-[13px] leading-snug text-danger">
           {actionError}
         </p>
       ) : null}
@@ -242,7 +242,7 @@ export function JobCard({
             <button
               type="button"
               onClick={play}
-              className="border-line text-ink hover:border-muted rounded-control flex min-w-0 items-center justify-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors"
+              className="flex min-w-0 items-center justify-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted"
             >
               <PlayIcon size={15} weight="fill" />
               Play
@@ -253,7 +253,7 @@ export function JobCard({
               type="button"
               onClick={reveal}
               disabled={busy}
-              className="bg-accent text-accent-ink rounded-control flex flex-1 items-center justify-center gap-2 px-3 py-2 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+              className="flex flex-1 items-center justify-center gap-2 rounded-control bg-accent px-3 py-2 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
             >
               <FolderOpenIcon size={16} weight="bold" />
               Show in Finder
@@ -265,7 +265,7 @@ export function JobCard({
             disabled={busy}
             aria-label="Delete this download"
             className={[
-              "rounded-control border-line text-muted hover:text-danger hover:border-danger flex items-center justify-center border px-3 py-2 transition-colors disabled:opacity-45",
+              "flex items-center justify-center rounded-control border border-line px-3 py-2 text-muted transition-colors hover:border-danger hover:text-danger disabled:opacity-45",
               job.status === "done" ? "" : "flex-1 gap-2 text-[13.5px]",
             ].join(" ")}
           >
@@ -304,9 +304,9 @@ export function JobTile({
       animate={{ opacity: 1, scale: 1 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-      className="border-line bg-surface rounded-card overflow-hidden border"
+      className="overflow-hidden rounded-card border border-line bg-surface"
     >
-      <div className="bg-surface-2 relative aspect-square">
+      <div className="relative aspect-square bg-surface-2">
         {job.thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -318,17 +318,17 @@ export function JobTile({
         ) : (
           <FileIcon
             size={22}
-            className="text-muted absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-muted"
           />
         )}
 
-        <span className="bg-canvas/75 text-muted absolute top-1.5 left-1.5 flex items-center gap-1 rounded-[6px] px-1.5 py-0.5">
+        <span className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-[6px] bg-canvas/75 px-1.5 py-0.5 text-muted">
           <SourceMark source={job.source} />
           <StatusMark status={job.status} />
         </span>
 
         {job.status === "done" && job.fileSize ? (
-          <span className="bg-canvas/75 text-muted absolute right-1.5 bottom-1.5 rounded-[6px] px-1.5 py-px font-mono text-[10px]">
+          <span className="absolute right-1.5 bottom-1.5 rounded-[6px] bg-canvas/75 px-1.5 py-px font-mono text-[10px] text-muted">
             {formatBytes(job.fileSize)}
           </span>
         ) : null}
@@ -342,7 +342,7 @@ export function JobTile({
             aria-label={`Play ${job.title}`}
             className="group absolute inset-0 flex items-center justify-center"
           >
-            <span className="bg-canvas/75 text-ink rounded-full p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
+            <span className="rounded-full bg-canvas/75 p-2.5 text-ink opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
               <PlayIcon size={18} weight="fill" />
             </span>
           </button>
@@ -350,7 +350,7 @@ export function JobTile({
       </div>
 
       <div className="flex flex-col gap-2 p-2">
-        <p className="text-ink truncate text-[12.5px]" title={job.title}>
+        <p className="truncate text-[12.5px] text-ink" title={job.title}>
           {job.title}
         </p>
 
@@ -366,7 +366,7 @@ export function JobTile({
                 type="button"
                 onClick={play}
                 aria-label="Play"
-                className="border-line text-ink hover:border-muted flex min-w-0 items-center justify-center rounded-[8px] border px-2.5 py-1.5 transition-colors"
+                className="flex min-w-0 items-center justify-center rounded-[8px] border border-line px-2.5 py-1.5 text-ink transition-colors hover:border-muted"
               >
                 <PlayIcon size={15} weight="fill" />
               </button>
@@ -377,7 +377,7 @@ export function JobTile({
                 onClick={reveal}
                 disabled={busy}
                 aria-label="Show in Finder"
-                className="bg-accent text-accent-ink rounded-[8px] flex flex-1 items-center justify-center py-1.5 transition-transform active:scale-[0.98] disabled:opacity-45"
+                className="flex flex-1 items-center justify-center rounded-[8px] bg-accent py-1.5 text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
               >
                 <FolderOpenIcon size={15} weight="bold" />
               </button>
@@ -388,7 +388,7 @@ export function JobTile({
               disabled={busy}
               aria-label="Delete this download"
               className={[
-                "border-line text-muted hover:text-danger hover:border-danger flex items-center justify-center rounded-[8px] border py-1.5 transition-colors disabled:opacity-45",
+                "flex items-center justify-center rounded-[8px] border border-line py-1.5 text-muted transition-colors hover:border-danger hover:text-danger disabled:opacity-45",
                 job.status === "done" ? "px-2.5" : "flex-1",
               ].join(" ")}
             >
@@ -398,7 +398,7 @@ export function JobTile({
         )}
 
         {actionError ? (
-          <p role="alert" className="text-danger text-[11.5px] leading-snug">
+          <p role="alert" className="text-[11.5px] leading-snug text-danger">
             {actionError}
           </p>
         ) : null}

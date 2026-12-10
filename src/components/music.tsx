@@ -168,7 +168,7 @@ function CoverArt({
   if (!hasCover || broken) {
     return (
       <div
-        className={`bg-surface-2 flex items-center justify-center ${className}`}
+        className={`flex items-center justify-center bg-surface-2 ${className}`}
       >
         <MusicNoteIcon size={18} className="text-muted" />
       </div>
@@ -191,7 +191,7 @@ function CoverArt({
 /** Says what the container will keep, before anything has been typed into it. */
 function CapabilityNote({ note }: { note: string }) {
   return (
-    <p className="border-line bg-surface-2 text-muted rounded-control flex gap-2 border p-2.5 text-[12.5px] leading-snug">
+    <p className="flex gap-2 rounded-control border border-line bg-surface-2 p-2.5 text-[12.5px] leading-snug text-muted">
       <WarningCircleIcon size={15} className="mt-px shrink-0" />
       <span>{note}</span>
     </p>
@@ -211,7 +211,7 @@ function SuggestionRow({
   const showCover = suggestion.coverUrl !== null && !coverBroken;
 
   return (
-    <li className="border-line bg-surface-2 rounded-control flex items-center gap-2.5 border p-2">
+    <li className="flex items-center gap-2.5 rounded-control border border-line bg-surface-2 p-2">
       {showCover ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -222,16 +222,16 @@ function SuggestionRow({
           className="h-10 w-10 shrink-0 rounded-[6px] object-cover"
         />
       ) : (
-        <div className="bg-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-surface">
           <ImageIcon size={14} className="text-muted" />
         </div>
       )}
 
       <div className="min-w-0 flex-1">
-        <p className="text-ink truncate text-[13px] font-medium">
+        <p className="truncate text-[13px] font-medium text-ink">
           {suggestion.title}
         </p>
-        <p className="text-muted truncate text-[12px]">
+        <p className="truncate text-[12px] text-muted">
           {[suggestion.artist, suggestion.album, suggestion.year]
             .filter(Boolean)
             .join(" · ") || "No credits listed"}
@@ -241,7 +241,7 @@ function SuggestionRow({
       <button
         type="button"
         onClick={() => onApply(suggestion, false)}
-        className="border-line text-ink hover:border-muted shrink-0 rounded-[8px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+        className="shrink-0 rounded-[8px] border border-line px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted"
       >
         Use
       </button>
@@ -249,7 +249,7 @@ function SuggestionRow({
         <button
           type="button"
           onClick={() => onApply(suggestion, true)}
-          className="border-line text-ink hover:border-muted shrink-0 rounded-[8px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+          className="shrink-0 rounded-[8px] border border-line px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted"
         >
           Use + cover
         </button>
@@ -507,7 +507,7 @@ function TagEditorFields({
       </div>
 
       {editor.error ? (
-        <p role="alert" className="text-danger text-[13px] leading-snug">
+        <p role="alert" className="text-[13px] leading-snug text-danger">
           {editor.error}
         </p>
       ) : null}
@@ -515,7 +515,7 @@ function TagEditorFields({
       {editor.suggestions ? (
         editor.suggestions.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <p className="text-muted text-[12.5px]">
+            <p className="text-[12.5px] text-muted">
               From MusicBrainz. Choosing one fills the form; the file changes
               when you save.
             </p>
@@ -530,7 +530,7 @@ function TagEditorFields({
             </ul>
           </div>
         ) : (
-          <p className="text-muted text-[12.5px]">
+          <p className="text-[12.5px] text-muted">
             MusicBrainz has no match for that. Try the artist on its own, or a
             shorter title.
           </p>
@@ -561,7 +561,7 @@ function TagEditorActions({
         type="submit"
         form={formId}
         disabled={working || !capability.tags}
-        className="bg-accent text-accent-ink rounded-control flex items-center gap-2 px-3.5 py-2 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+        className="flex items-center gap-2 rounded-control bg-accent px-3.5 py-2 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
       >
         {busy === "save" ? (
           <SpinnerGapIcon size={15} className="motion-safe:animate-spin" />
@@ -575,7 +575,7 @@ function TagEditorActions({
         type="button"
         onClick={editor.lookUp}
         disabled={working}
-        className="border-line text-ink hover:border-muted rounded-control flex items-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+        className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted disabled:opacity-45"
       >
         {busy === "lookup" ? (
           <SpinnerGapIcon size={15} className="motion-safe:animate-spin" />
@@ -589,7 +589,7 @@ function TagEditorActions({
         type="button"
         onClick={editor.cleanUp}
         disabled={working}
-        className="border-line text-ink hover:border-muted rounded-control flex items-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+        className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted disabled:opacity-45"
       >
         <BroomIcon size={15} />
         Clean up
@@ -600,7 +600,7 @@ function TagEditorActions({
           type="button"
           onClick={editor.fillFromSource}
           disabled={working}
-          className="border-line text-ink hover:border-muted rounded-control flex items-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+          className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted disabled:opacity-45"
         >
           <SparkleIcon size={15} />
           Fill from source
@@ -613,7 +613,7 @@ function TagEditorActions({
             type="button"
             onClick={() => filePicker.current?.click()}
             disabled={working}
-            className="border-line text-ink hover:border-muted rounded-control flex items-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+            className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted disabled:opacity-45"
           >
             {busy === "cover" ? (
               <SpinnerGapIcon size={15} className="motion-safe:animate-spin" />
@@ -635,7 +635,7 @@ function TagEditorActions({
               type="button"
               onClick={() => void editor.sendCover({ remove: true })}
               disabled={working}
-              className="border-line text-muted hover:text-danger hover:border-danger rounded-control flex items-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+              className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-muted transition-colors hover:border-danger hover:text-danger disabled:opacity-45"
             >
               <TrashIcon size={15} />
               Remove cover
@@ -685,7 +685,7 @@ function TagEditorSheet({
           trackId={track.id}
           hasCover={track.hasCover}
           nonce={coverNonce}
-          className="rounded-control h-10 w-10 shrink-0"
+          className="h-10 w-10 shrink-0 rounded-control"
         />
       }
       footer={
@@ -771,7 +771,7 @@ function TrackRow({
   }
 
   return (
-    <li className="border-line bg-surface rounded-card border p-3.5">
+    <li className="rounded-card border border-line bg-surface p-3.5">
       <div className="flex gap-3">
         <CoverArt
           key={coverNonce}
@@ -783,15 +783,15 @@ function TrackRow({
 
         <div className="min-w-0 flex-1">
           <p
-            className="text-ink truncate text-[14px] font-medium"
+            className="truncate text-[14px] font-medium text-ink"
             title={heading}
           >
             {heading}
           </p>
-          <p className="text-muted mt-1 truncate text-[12.5px]">
+          <p className="mt-1 truncate text-[12.5px] text-muted">
             {credits.length > 0 ? credits.join(" · ") : "No tags in this file"}
           </p>
-          <p className="text-muted mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11.5px]">
+          <p className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11.5px] text-muted">
             <span>{track.fileName.split(".").pop()?.toUpperCase()}</span>
             {track.durationSeconds ? (
               <span>{formatDuration(track.durationSeconds)}</span>
@@ -807,7 +807,7 @@ function TrackRow({
           onClick={() =>
             playTrack(toPlayerTrack(track), library.map(toPlayerTrack))
           }
-          className="border-line text-ink hover:border-muted rounded-control flex items-center justify-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors"
+          className="flex items-center justify-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted"
         >
           {isCurrent && playing ? (
             <PauseIcon size={15} weight="fill" />
@@ -821,12 +821,12 @@ function TrackRow({
           type="button"
           onClick={openEditor}
           className={[
-            "rounded-control flex flex-1 items-center justify-center gap-2 px-3 py-2 text-[13.5px] transition-transform active:scale-[0.98]",
+            "flex flex-1 items-center justify-center gap-2 rounded-control px-3 py-2 text-[13.5px] transition-transform active:scale-[0.98]",
             // One emphasised action per card. For a file with nothing in it,
             // the edit is the whole reason this tool exists.
             untagged
-              ? "bg-accent text-accent-ink font-semibold"
-              : "border-line text-ink hover:border-muted border font-medium",
+              ? "bg-accent font-semibold text-accent-ink"
+              : "border border-line font-medium text-ink hover:border-muted",
           ].join(" ")}
         >
           <PencilSimpleIcon size={15} weight={untagged ? "bold" : "regular"} />
@@ -837,14 +837,14 @@ function TrackRow({
           type="button"
           onClick={reveal}
           aria-label="Show in Finder"
-          className="border-line text-muted hover:text-ink hover:border-muted rounded-control flex items-center justify-center border px-3 py-2 transition-colors"
+          className="flex items-center justify-center rounded-control border border-line px-3 py-2 text-muted transition-colors hover:border-muted hover:text-ink"
         >
           <FolderOpenIcon size={16} />
         </button>
       </div>
 
       {revealError ? (
-        <p role="alert" className="text-danger mt-2.5 text-[13px]">
+        <p role="alert" className="mt-2.5 text-[13px] text-danger">
           {revealError}
         </p>
       ) : null}
@@ -876,7 +876,7 @@ function LibrarySkeleton() {
       {[0, 1, 2].map((row) => (
         <li
           key={row}
-          className="border-line bg-surface rounded-card border p-3.5"
+          className="rounded-card border border-line bg-surface p-3.5"
         >
           <div className="flex gap-3">
             <Skeleton className="h-14 w-14 shrink-0" />
@@ -899,10 +899,10 @@ export function Music() {
     <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-ink text-[15px] font-semibold tracking-tight">
+          <h2 className="text-[15px] font-semibold tracking-tight text-ink">
             Music
           </h2>
-          <p className="text-muted mt-1 text-[13px] leading-snug">
+          <p className="mt-1 text-[13px] leading-snug text-muted">
             Every audio download, with the tags that are actually in the file.
           </p>
         </div>
@@ -910,7 +910,7 @@ export function Music() {
           type="button"
           onClick={load}
           disabled={state.status === "loading"}
-          className="border-line text-muted hover:text-ink hover:border-muted rounded-control flex shrink-0 items-center gap-2 border px-3 py-2 text-[13px] font-medium transition-colors disabled:opacity-45"
+          className="flex shrink-0 items-center gap-2 rounded-control border border-line px-3 py-2 text-[13px] font-medium text-muted transition-colors hover:border-muted hover:text-ink disabled:opacity-45"
         >
           <ArrowClockwiseIcon
             size={15}
@@ -926,14 +926,14 @@ export function Music() {
         {state.status === "loading" ? <LibrarySkeleton /> : null}
 
         {state.status === "error" ? (
-          <div className="border-line bg-surface rounded-card flex flex-col items-start gap-3 border p-5">
-            <p role="alert" className="text-danger text-[13.5px] leading-snug">
+          <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-surface p-5">
+            <p role="alert" className="text-[13.5px] leading-snug text-danger">
               {state.message}
             </p>
             <button
               type="button"
               onClick={load}
-              className="border-line text-ink hover:border-muted rounded-control border px-3 py-2 text-[13.5px] font-medium transition-colors"
+              className="rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted"
             >
               Try again
             </button>
@@ -941,12 +941,12 @@ export function Music() {
         ) : null}
 
         {state.status === "ready" && state.tracks.length === 0 ? (
-          <div className="border-line bg-surface rounded-card flex flex-col items-start gap-2 border p-5">
+          <div className="flex flex-col items-start gap-2 rounded-card border border-line bg-surface p-5">
             <MusicNoteIcon size={20} className="text-muted" />
-            <p className="text-ink text-[13.5px] font-medium">
+            <p className="text-[13.5px] font-medium text-ink">
               No audio downloads yet.
             </p>
-            <p className="text-muted text-[13px] leading-snug">
+            <p className="text-[13px] leading-snug text-muted">
               Download something as MP3 and it lands here with its title,
               artist, album and cover already written into the file. Tags and
               covers only fit in MP3, M4A and FLAC, so a WAV arrives bare.

@@ -421,7 +421,7 @@ function MusicBar({
   onToggleLyrics: () => void;
 }) {
   return (
-    <div className="border-line bg-surface fixed inset-x-0 bottom-0 z-[45] border-t">
+    <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-line bg-surface">
       {/* The seek line spans the whole bar rather than sitting between the
           controls: it is the one thing read at a glance, and a full-width
           rule is also the easiest target to hit. */}
@@ -431,7 +431,7 @@ function MusicBar({
         <Cover key={`${track.id}:${track.artworkVersion ?? 0}`} track={track} />
 
         <div className="min-w-0 flex-1">
-          <p className="text-ink truncate text-[13.5px] font-medium">
+          <p className="truncate text-[13.5px] font-medium text-ink">
             {track.title}
           </p>
           <p
@@ -457,7 +457,7 @@ function MusicBar({
             type="button"
             onClick={onToggle}
             aria-label={playing ? "Pause" : "Play"}
-            className="bg-accent text-accent-ink hover:bg-accent-hover flex size-9 items-center justify-center rounded-full transition-transform active:scale-[0.96]"
+            className="flex size-9 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:bg-accent-hover active:scale-[0.96]"
           >
             {playing ? (
               <PauseIcon size={15} weight="fill" />
@@ -472,7 +472,7 @@ function MusicBar({
           </IconButton>
         </div>
 
-        <p className="text-muted hidden shrink-0 font-mono text-[11px] tabular-nums sm:block">
+        <p className="hidden shrink-0 font-mono text-[11px] text-muted tabular-nums sm:block">
           {formatClock(position)}
           <span className="opacity-45"> / {formatClock(duration)}</span>
         </p>
@@ -527,15 +527,15 @@ function Seek({
 
   return (
     <div className="group relative h-1 w-full">
-      <div className="bg-surface-2 absolute inset-0" />
+      <div className="absolute inset-0 bg-surface-2" />
       <div
-        className="bg-accent absolute inset-y-0 left-0"
+        className="absolute inset-y-0 left-0 bg-accent"
         style={{ width: `${percent}%` }}
       />
       {/* Appears on hover so the rail stays a hairline while you only read it. */}
       <span
         aria-hidden
-        className="bg-accent pointer-events-none absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 transition-opacity group-hover:opacity-100"
+        className="pointer-events-none absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent opacity-0 transition-opacity group-hover:opacity-100"
         style={{ left: `${percent}%` }}
       />
       <input
@@ -636,14 +636,14 @@ function LyricsView({
     // Below the bar, never over it. The bar already owns play, skip, seek
     // and volume; covering it was the reason the song became untouchable
     // the moment the words came up.
-    <div className="bg-canvas fixed inset-0 bottom-[var(--player-h)] z-40 flex flex-col motion-safe:animate-[viewer-in_220ms_cubic-bezier(0.16,1,0.3,1)]">
-      <header className="border-line flex items-center gap-3 border-b px-5 py-4">
+    <div className="fixed inset-0 bottom-[var(--player-h)] z-40 flex flex-col bg-canvas motion-safe:animate-[viewer-in_220ms_cubic-bezier(0.16,1,0.3,1)]">
+      <header className="flex items-center gap-3 border-b border-line px-5 py-4">
         <Cover key={`${track.id}:${track.artworkVersion ?? 0}`} track={track} />
         <div className="min-w-0 flex-1">
-          <p className="text-ink truncate text-[15px] font-medium">
+          <p className="truncate text-[15px] font-medium text-ink">
             {track.title}
           </p>
-          <p className="text-muted truncate text-[13px]">
+          <p className="truncate text-[13px] text-muted">
             {track.artist ?? "Unknown artist"}
           </p>
         </div>
@@ -655,13 +655,13 @@ function LyricsView({
       <div className="flex-1 overflow-y-auto px-6 py-[28vh]">
         <div className="mx-auto max-w-2xl">
           {state.status === "loading" ? (
-            <p className="text-muted text-center text-[14px]">
+            <p className="text-center text-[14px] text-muted">
               Looking for the words.
             </p>
           ) : null}
 
           {state.status === "none" ? (
-            <p className="text-muted text-center text-[14px]">
+            <p className="text-center text-[14px] text-muted">
               No lyrics found for this one. They are matched by song, artist and
               length, so fixing the tags often finds them.
             </p>
@@ -701,11 +701,11 @@ function LyricsView({
                     className={`block w-full origin-left py-2 text-left leading-snug transition-all duration-500 ease-out enabled:cursor-pointer ${
                       timed
                         ? isActive
-                          ? "text-accent scale-100 text-[30px] font-bold"
+                          ? "scale-100 text-[30px] font-bold text-accent"
                           : step < 0
-                            ? "text-muted scale-[0.88] text-[21px] font-semibold"
-                            : "text-ink scale-[0.88] text-[21px] font-semibold"
-                        : "text-ink text-[17px] font-normal"
+                            ? "scale-[0.88] text-[21px] font-semibold text-muted"
+                            : "scale-[0.88] text-[21px] font-semibold text-ink"
+                        : "text-[17px] font-normal text-ink"
                     } ${timed ? "enabled:hover:opacity-100" : ""}`}
                   >
                     {line.text || "\u00a0"}
@@ -727,7 +727,7 @@ function Cover({ track }: { track: PlayerTrack }) {
   // nothing, and a card that happens not to track the flag still gets a cover.
   if (broken) {
     return (
-      <div className="border-line bg-surface-2 text-muted rounded-control flex size-10 shrink-0 items-center justify-center border">
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-control border border-line bg-surface-2 text-muted">
         <MusicNoteIcon size={16} />
       </div>
     );
@@ -741,7 +741,7 @@ function Cover({ track }: { track: PlayerTrack }) {
       }`}
       alt=""
       onError={() => setBroken(true)}
-      className="border-line rounded-control size-10 shrink-0 border object-cover"
+      className="size-10 shrink-0 rounded-control border border-line object-cover"
     />
   );
 }

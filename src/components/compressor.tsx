@@ -362,12 +362,12 @@ export function Compressor() {
     <div className="mx-auto flex w-full max-w-xl min-w-0 flex-1 flex-col gap-4 px-5 py-16 sm:px-8 sm:py-24">
       {!picked ? (
         <div className="mb-1 flex flex-col gap-2">
-          <h1 className="text-ink text-[34px] leading-[1.05] font-semibold tracking-tight sm:text-[42px]">
+          <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight text-ink sm:text-[42px]">
             Too big?
             <br />
             <span className="text-accent">Shrink it.</span>
           </h1>
-          <p className="text-muted text-[14px]">
+          <p className="text-[14px] text-muted">
             Hardware H.265. Same picture, a fraction of the bytes.
           </p>
         </div>
@@ -396,17 +396,17 @@ export function Compressor() {
             accept(event.dataTransfer.files?.[0]);
           }}
           className={[
-            "rounded-card flex w-full cursor-pointer flex-col items-center justify-center gap-2 border border-dashed px-6 py-16 text-center transition-colors",
+            "flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-dashed px-6 py-16 text-center transition-colors",
             dragging
               ? "border-accent bg-surface"
               : "border-line bg-surface hover:border-muted",
           ].join(" ")}
         >
           <UploadSimpleIcon size={26} className="text-muted" aria-hidden />
-          <span className="text-ink text-[15px] font-medium">
+          <span className="text-[15px] font-medium text-ink">
             Drop a video here
           </span>
-          <span className="text-muted text-[13px]">
+          <span className="text-[13px] text-muted">
             Or click to browse. Up to 4 GB, stays on this machine.
           </span>
         </label>
@@ -415,23 +415,23 @@ export function Compressor() {
       {/* The preview is live from the moment the file is picked, long before
           the server has seen a byte of it. */}
       {picked ? (
-        <div className="border-line bg-surface rounded-card overflow-hidden border">
+        <div className="overflow-hidden rounded-card border border-line bg-surface">
           <video
             key={picked.url}
             src={picked.url}
             controls
             playsInline
             preload="metadata"
-            className="bg-canvas block max-h-[52vh] w-full"
+            className="block max-h-[52vh] w-full bg-canvas"
           />
-          <div className="border-line flex items-center gap-3 border-t px-3.5 py-2.5">
+          <div className="flex items-center gap-3 border-t border-line px-3.5 py-2.5">
             <FilmSlateIcon
               size={16}
-              className="text-muted shrink-0"
+              className="shrink-0 text-muted"
               aria-hidden
             />
             <p
-              className="text-ink min-w-0 flex-1 truncate text-[13.5px]"
+              className="min-w-0 flex-1 truncate text-[13.5px] text-ink"
               title={picked.file.name}
             >
               {picked.file.name}
@@ -440,7 +440,7 @@ export function Compressor() {
               type="button"
               onClick={reset}
               aria-label="Remove this video"
-              className="text-muted hover:text-ink hover:bg-surface-2 shrink-0 rounded-[8px] p-1.5 transition-colors"
+              className="shrink-0 rounded-[8px] p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
               <XIcon size={16} weight="bold" />
             </button>
@@ -451,26 +451,26 @@ export function Compressor() {
       {uploading ? (
         <div className="flex flex-col gap-2">
           <ProgressBar percent={null} indeterminate />
-          <p className="text-muted text-[12.5px]">
+          <p className="text-[12.5px] text-muted">
             Uploading and reading the file. The preview above already works.
           </p>
         </div>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-danger text-[13px] leading-snug">
+        <p role="alert" className="text-[13px] leading-snug text-danger">
           {error}
         </p>
       ) : null}
 
       {analysis ? (
-        <div className="border-line bg-surface rounded-card grid grid-cols-2 gap-x-4 gap-y-3 border p-3.5 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-card border border-line bg-surface p-3.5 sm:grid-cols-3">
           {analysisStats(analysis).map((stat) => (
             <div key={stat.label} className="min-w-0">
-              <p className="text-muted text-[11.5px] tracking-wide uppercase">
+              <p className="text-[11.5px] tracking-wide text-muted uppercase">
                 {stat.label}
               </p>
-              <p className="text-ink truncate font-mono text-[13.5px]">
+              <p className="truncate font-mono text-[13.5px] text-ink">
                 {stat.value}
               </p>
             </div>
@@ -479,7 +479,7 @@ export function Compressor() {
       ) : null}
 
       {caveat && !done ? (
-        <p className="text-muted border-line rounded-card flex gap-2.5 border border-dashed px-3.5 py-3 text-[13px] leading-snug">
+        <p className="flex gap-2.5 rounded-card border border-dashed border-line px-3.5 py-3 text-[13px] leading-snug text-muted">
           <WarningCircleIcon size={16} className="mt-px shrink-0" aria-hidden />
           {caveat}
         </p>
@@ -505,29 +505,29 @@ export function Compressor() {
                   aria-checked={active}
                   onClick={() => setPercent(preset.percent)}
                   className={[
-                    "rounded-control flex min-w-0 items-center gap-3 border px-3.5 py-3 text-left transition-colors",
+                    "flex min-w-0 items-center gap-3 rounded-control border px-3.5 py-3 text-left transition-colors",
                     active
                       ? "border-accent bg-surface"
                       : "border-line bg-surface hover:border-muted",
                   ].join(" ")}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="text-ink block text-[14px] font-medium">
+                    <span className="block text-[14px] font-medium text-ink">
                       {preset.label}
-                      <span className="text-muted ml-2 font-mono text-[12px]">
+                      <span className="ml-2 font-mono text-[12px] text-muted">
                         {preset.percent}% of source bitrate
                       </span>
                     </span>
-                    <span className="text-muted mt-0.5 block text-[12.5px] leading-snug">
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">
                       {preset.note}
                     </span>
                   </span>
                   {estimate !== null ? (
                     <span className="shrink-0 text-right">
-                      <span className="text-ink block font-mono text-[13px]">
+                      <span className="block font-mono text-[13px] text-ink">
                         ~{formatBytes(estimate)}
                       </span>
-                      <span className="text-muted block text-[11.5px]">
+                      <span className="block text-[11.5px] text-muted">
                         estimate
                       </span>
                     </span>
@@ -541,7 +541,7 @@ export function Compressor() {
             <div className="flex flex-col gap-2">
               <p
                 id="cap-label"
-                className="text-ink text-[13px] font-medium tracking-tight"
+                className="text-[13px] font-medium tracking-tight text-ink"
               >
                 Resolution
               </p>
@@ -570,9 +570,9 @@ export function Compressor() {
               onClick={() => setTrimOn((on) => !on)}
               aria-pressed={trimOn}
               className={[
-                "rounded-control flex w-fit items-center gap-2 border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                "flex w-fit items-center gap-2 rounded-control border px-3 py-1.5 text-[13px] font-medium transition-colors",
                 trimOn
-                  ? "border-accent text-ink bg-surface"
+                  ? "border-accent bg-surface text-ink"
                   : "border-line text-muted hover:text-ink",
               ].join(" ")}
             >
@@ -648,7 +648,7 @@ export function Compressor() {
             type="button"
             onClick={compress}
             disabled={busy || trimInvalid}
-            className="bg-accent text-accent-ink rounded-control flex items-center justify-center gap-2 px-4 py-3 text-[15px] font-semibold whitespace-nowrap transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex items-center justify-center gap-2 rounded-control bg-accent px-4 py-3 text-[15px] font-semibold whitespace-nowrap text-accent-ink transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? (
               <SpinnerGapIcon
@@ -667,7 +667,7 @@ export function Compressor() {
       {encoding ? (
         <div className="flex flex-col gap-2">
           <ProgressBar percent={job?.percent ?? null} />
-          <p className="text-muted font-mono text-[12px]">
+          <p className="font-mono text-[12px] text-muted">
             {job?.percent !== null && job?.percent !== undefined
               ? `${job.percent.toFixed(0)}% encoded`
               : "Encoding"}
@@ -676,23 +676,23 @@ export function Compressor() {
       ) : null}
 
       {job?.status === "error" && job.error ? (
-        <p role="alert" className="text-danger text-[13px] leading-snug">
+        <p role="alert" className="text-[13px] leading-snug text-danger">
           {job.error}
         </p>
       ) : null}
 
       {done ? (
-        <div className="border-line bg-surface rounded-card flex flex-col gap-3 border p-3.5">
+        <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-3.5">
           {job.notSmaller ? (
             /* The guardrail. A file that did not shrink is not a win, and
                dressing it up as one would be the lie this whole feature is
                built to avoid. */
             <div className="flex flex-col gap-1.5">
-              <p className="text-danger flex items-center gap-2 text-[14px] font-medium">
+              <p className="flex items-center gap-2 text-[14px] font-medium text-danger">
                 <WarningCircleIcon size={16} weight="fill" aria-hidden />
                 This file did not get smaller
               </p>
-              <p className="text-muted text-[13px] leading-snug">
+              <p className="text-[13px] leading-snug text-muted">
                 {formatBytes(job.inputSize)} in, {formatBytes(job.outputSize)}{" "}
                 out. The source is already encoded efficiently enough that H.265
                 has nothing left to reclaim at this target. The result is still
@@ -703,28 +703,28 @@ export function Compressor() {
             <>
               <div className="flex min-w-0 items-end gap-4">
                 <div className="min-w-0">
-                  <p className="text-muted text-[11.5px] tracking-wide uppercase">
+                  <p className="text-[11.5px] tracking-wide text-muted uppercase">
                     Before
                   </p>
-                  <p className="text-muted truncate font-mono text-[15px] line-through">
+                  <p className="truncate font-mono text-[15px] text-muted line-through">
                     {formatBytes(job.inputSize)}
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-muted text-[11.5px] tracking-wide uppercase">
+                  <p className="text-[11.5px] tracking-wide text-muted uppercase">
                     After
                   </p>
-                  <p className="text-ink truncate font-mono text-[15px]">
+                  <p className="truncate font-mono text-[15px] text-ink">
                     {formatBytes(job.outputSize)}
                   </p>
                 </div>
                 {saved !== null ? (
-                  <p className="text-accent ml-auto shrink-0 font-mono text-[20px] font-semibold">
+                  <p className="ml-auto shrink-0 font-mono text-[20px] font-semibold text-accent">
                     -{Math.round(saved * 100)}%
                   </p>
                 ) : null}
               </div>
-              <p className="text-muted text-[12.5px] leading-snug">
+              <p className="text-[12.5px] leading-snug text-muted">
                 Saved as H.265 in an mp4 tagged hvc1, so QuickTime plays it.
               </p>
             </>
@@ -734,7 +734,7 @@ export function Compressor() {
             <button
               type="button"
               onClick={play}
-              className="border-line text-ink hover:border-muted rounded-control flex min-w-0 shrink-0 items-center justify-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors"
+              className="flex min-w-0 shrink-0 items-center justify-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-muted"
             >
               <PlayIcon size={16} weight="fill" />
               Play
@@ -744,7 +744,7 @@ export function Compressor() {
                 type="button"
                 onClick={reveal}
                 disabled={busy}
-                className="bg-accent text-accent-ink rounded-control flex min-w-0 flex-1 items-center justify-center gap-2 px-3 py-2 text-[13.5px] font-semibold transition-transform active:scale-[0.98] disabled:opacity-45"
+                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-control bg-accent px-3 py-2 text-[13.5px] font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-45"
               >
                 <FolderOpenIcon size={16} weight="bold" />
                 Show in Finder
@@ -754,7 +754,7 @@ export function Compressor() {
                 type="button"
                 onClick={reveal}
                 disabled={busy}
-                className="border-line text-muted hover:text-ink hover:border-muted rounded-control flex min-w-0 flex-1 items-center justify-center gap-2 border px-3 py-2 text-[13.5px] font-medium transition-colors disabled:opacity-45"
+                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-control border border-line px-3 py-2 text-[13.5px] font-medium text-muted transition-colors hover:border-muted hover:text-ink disabled:opacity-45"
               >
                 <FolderOpenIcon size={16} />
                 Show in Finder
@@ -765,7 +765,7 @@ export function Compressor() {
               onClick={reset}
               disabled={busy}
               aria-label="Delete this file"
-              className="rounded-control border-line text-muted hover:text-danger hover:border-danger flex shrink-0 items-center justify-center border px-3 py-2 transition-colors disabled:opacity-45"
+              className="flex shrink-0 items-center justify-center rounded-control border border-line px-3 py-2 text-muted transition-colors hover:border-danger hover:text-danger disabled:opacity-45"
             >
               <TrashIcon size={16} />
             </button>
