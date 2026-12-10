@@ -1,0 +1,4 @@
+pnpm-lock.yaml
+.next
+src-tauri/target
+src-tauri/gen
