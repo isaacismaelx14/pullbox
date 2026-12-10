@@ -2,3 +2,6 @@ pnpm-lock.yaml
 .next
 src-tauri/target
 src-tauri/gen
+
+# Written by release-please, which formats it its own way.
+CHANGELOG.md

@@ -2,14 +2,38 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  # Keeps a single open pull request that carries the next version and the
+  # changelog entries it would publish, both derived from the Conventional
+  # Commit messages on main. Nothing is tagged or released until that pull
+  # request is merged, which is the one deliberate step in the whole chain.
+  prepare:
+    name: Prepare the release
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: .release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   build:
+    # Only once the release exists. release-please has already created it,
+    # with the notes, so these jobs attach installers to it rather than
+    # making a release of their own.
+    needs: prepare
+    if: needs.prepare.outputs.released == 'true'
     name: ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -18,9 +42,9 @@ jobs:
         include:
           # macOS is built once per architecture on a runner of that
           # architecture, never cross-compiled. The stager ships the node
-          # runtime by copying the one running it, so an x86_64 app built on an
-          # arm64 runner would bundle an arm64 node and fail to start on the
-          # machines it was built for.
+          # runtime by copying the one running it, so an x86_64 app built on
+          # an arm64 runner would bundle an arm64 node and fail to start on
+          # the machines it was built for.
           - os: macos-latest
             label: macOS (Apple silicon)
             args: --target aarch64-apple-darwin
@@ -38,6 +62,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The tag, not the branch head: main may have moved on since the
+          # release pull request merged, and the installers must match the
+          # version printed on them.
+          ref: ${{ needs.prepare.outputs.tag }}
 
       - name: Install the Linux webview and its build dependencies
         if: matrix.os == 'ubuntu-22.04'
@@ -62,7 +91,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # Builds the Next.js server and stages it, with the node runtime, where
-      # the Tauri shell expects to find them. tauri.conf.json declares no
+      # the Tauri shell expects them. tauri.conf.json declares no
       # beforeBuildCommand, so nothing else triggers this.
       - run: pnpm desktop:prepare
 
@@ -70,10 +99,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Pullbox ${{ github.ref_name }}
-          releaseDraft: true
-          releaseBody: |
-            Pullbox needs `yt-dlp` and `ffmpeg` on your PATH. See the README for
-            the one-line install on each platform.
+          releaseId: ${{ needs.prepare.outputs.id }}
           args: ${{ matrix.args }}
