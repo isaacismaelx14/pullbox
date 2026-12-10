@@ -13,6 +13,7 @@ import { pipeline } from "node:stream/promises";
 
 import { TOOLS_DIR, managedPath, type ToolName } from "./tools";
 import { downloadsFor, type Checksum, type Download } from "./tool-sources";
+import { resetVideoEncoder } from "./video-encoder";
 import { extractZipEntry, listZip, sha256File } from "./zip";
 
 export type InstallPhase = "download" | "verify" | "extract" | "done";
@@ -223,6 +224,9 @@ export async function installTools(
       }
     } finally {
       await fs.rm(STAGING, { recursive: true, force: true });
+      // A different ffmpeg may be built with a different set of encoders, so
+      // whatever was chosen from the previous one is no longer an answer.
+      resetVideoEncoder();
     }
     return { installed };
   })();

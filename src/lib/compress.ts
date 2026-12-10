@@ -8,6 +8,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { ensureToolsOnPath } from "./tools";
+import { pickVideoEncoder, type VideoEncoder } from "./video-encoder";
 import { safeFilename } from "./validate";
 import {
   defaultPercent,
@@ -557,6 +558,8 @@ export function encodeArgs(input: {
   outputPath: string;
   analysis: Analysis;
   settings: CompressSettings;
+  /** Resolved from what this machine can actually run; see video-encoder. */
+  encoder: VideoEncoder;
 }): string[] {
   const { analysis, settings } = input;
 
@@ -575,17 +578,21 @@ export function encodeArgs(input: {
   args.push("-i", input.inputPath);
 
   /**
-   * Hardware H.265 on Apple Silicon. Measured at roughly three times the speed
-   * of libx265 for the same output size, which is the whole reason this is
-   * usable on a laptop.
+   * Whatever this machine turned out to have. Hardware H.265 where there is
+   * any — measured at roughly three times the speed of libx265 for the same
+   * output size, which is what makes this usable on a laptop — and software
+   * H.265 otherwise.
    */
-  args.push("-c:v", "hevc_videotoolbox");
+  args.push("-c:v", input.encoder.name);
 
   /**
-   * Required. Without hvc1 the mp4 declares the generic hev1 sample entry and
-   * QuickTime simply refuses to play the file it just produced.
+   * Required for H.265. Without hvc1 the mp4 declares the generic hev1 sample
+   * entry and QuickTime simply refuses to play the file it just produced.
+   * H.264 needs no such help: its default avc1 tag is already right.
    */
-  args.push("-tag:v", "hvc1");
+  if (input.encoder.codec === "hevc") {
+    args.push("-tag:v", "hvc1");
+  }
 
   /**
    * A fraction of what the source already spends, never a fixed quality level.
@@ -645,11 +652,23 @@ async function execute(job: CompressJob) {
   const outputName = `${safeFilename(base, "video")} (compressed).mp4`;
   const outputPath = path.join(dir, outputName);
 
+  let encoder;
+  try {
+    encoder = await pickVideoEncoder();
+  } catch (cause) {
+    job.status = "error";
+    job.error = cause instanceof Error ? cause.message : String(cause);
+    emit(job);
+    scheduleSave();
+    return;
+  }
+
   const args = encodeArgs({
     inputPath: job.inputPath,
     outputPath,
     analysis,
     settings,
+    encoder,
   });
 
   // What the encoder will actually write, which is what progress is measured

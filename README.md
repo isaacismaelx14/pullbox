@@ -167,6 +167,12 @@ the source codec already uses — an AV1 source has far less to give back than a
 H.264 one. You can also cap the height and trim. Nothing is uploaded, and
 nothing here expires either, because these are files you handed over by hand.
 
+The output is H.265. Pullbox picks the encoder from what your machine can
+actually run — the GPU where there is one, which on an Apple silicon Mac is
+roughly three times faster than software for the same size, and `libx265`
+otherwise. Expect a desktop with a discrete GPU to be quick and a small Linux
+box to take its time.
+
 ### Organize
 
 Proposes a category for each finished file — Music, Movies, Video, Images,
