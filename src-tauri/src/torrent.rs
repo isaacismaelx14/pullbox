@@ -232,9 +232,8 @@ impl Source {
         if url.len() > 4096 {
             bail!("that link is too long");
         }
-        let supported = url.starts_with("magnet:")
-            || url.starts_with("http://")
-            || url.starts_with("https://");
+        let supported =
+            url.starts_with("magnet:") || url.starts_with("http://") || url.starts_with("https://");
         if !supported {
             bail!("only magnet links and http(s) .torrent links are supported");
         }

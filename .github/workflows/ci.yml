@@ -26,11 +26,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prettier --check .
       - run: pnpm lint
+      # Next generates the route types (RouteContext and friends) into
+      # .next/types, which is not in the repository. Without this a fresh
+      # checkout fails on every typed route handler.
+      - run: pnpm exec next typegen
       - run: pnpm exec tsc --noEmit
+
+  rustfmt:
+    # Formatting does not depend on the platform, and rustfmt never builds the
+    # crate, so this needs neither the matrix nor the staged resources below.
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
   shell:
     # The desktop shell is the part that differs per platform — PATH handling,
-    # the staged node runtime's filename, the download folder — so it is checked
+    # the staged node runtime's filename, the download folder — so it is built
     # on all three rather than only on the machine it was written on.
     name: Desktop shell (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -48,12 +64,25 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
             librsvg2-dev patchelf libxdo-dev libssl-dev build-essential file
 
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # tauri.conf.json declares resources/server and resources/node, and
+      # Tauri's build script refuses to run while they are missing — so no
+      # cargo command that compiles the crate works on a fresh checkout until
+      # the stager has run. Running it here also proves the stager itself
+      # works on this platform, which is half of what cross-platform means.
+      - run: pnpm desktop:prepare
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy, rustfmt
+          components: clippy
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings

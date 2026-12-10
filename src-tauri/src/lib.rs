@@ -287,8 +287,14 @@ fn start(app: &tauri::AppHandle) -> Result<(), String> {
 
     let torrent_engine = start_torrent_engine(app);
 
-    let child = spawn_server(&node, &server_dir, port, &output_dir, torrent_engine.as_ref())
-        .map_err(|error| format!("could not start the server: {error}"))?;
+    let child = spawn_server(
+        &node,
+        &server_dir,
+        port,
+        &output_dir,
+        torrent_engine.as_ref(),
+    )
+    .map_err(|error| format!("could not start the server: {error}"))?;
     app.manage(ServerProcess::new(child));
     if let Some(engine) = torrent_engine {
         app.manage(engine);
@@ -325,7 +331,9 @@ fn install_signal_handlers(app: &tauri::AppHandle) {
     let spawned = std::thread::Builder::new()
         .name("pullbox-signals".into())
         .spawn(move || {
-            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build()
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
             else {
                 return;
             };
