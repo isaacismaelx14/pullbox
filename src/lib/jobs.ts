@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { downloadArgs, GALLERY_BIN } from "./gallery";
+import { ensureToolsOnPath } from "./tools";
 import {
   isAudioFormat,
   parseHeight,
@@ -11,6 +12,10 @@ import {
   type Quality,
   type Source,
 } from "./validate";
+
+// Before anything here spawns a child: the directory holding the copies
+// Pullbox fetched for itself goes in front of the inherited PATH.
+ensureToolsOnPath();
 
 export const YTDLP_BIN = process.env.PULLBOX_YTDLP ?? "yt-dlp";
 

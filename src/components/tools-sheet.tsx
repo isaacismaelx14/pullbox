@@ -3,9 +3,11 @@
 import { CaretRightIcon, ToolboxIcon } from "@phosphor-icons/react";
 import { useId } from "react";
 import { FocusChoices } from "./focus-choices";
+import { ExternalToolsSection } from "./tool-install-ui";
 import { Sheet } from "./sheet";
 import { TOOLS, type Tool } from "./tools";
 import type { Focus } from "@/lib/preferences";
+import type { ToolReport } from "@/lib/tools";
 
 /**
  * Where the tools the focus left out of the nav live, plus the focus itself.
@@ -22,6 +24,8 @@ export function ToolsSheet({
   onOpenTool,
   focus,
   onChangeFocus,
+  toolReport,
+  onRefreshToolReport,
   focusPending,
   focusError,
 }: {
@@ -33,10 +37,13 @@ export function ToolsSheet({
   onOpenTool: (tool: Tool) => void;
   focus: Focus;
   onChangeFocus: (focus: Focus) => void;
+  toolReport: ToolReport;
+  onRefreshToolReport: () => void;
   focusPending: Focus | null;
   focusError: string | null;
 }) {
   const focusHeadingId = useId();
+  const toolsHeadingId = useId();
 
   return (
     <Sheet
@@ -129,6 +136,12 @@ export function ToolsSheet({
             </p>
           ) : null}
         </section>
+
+        <ExternalToolsSection
+          report={toolReport}
+          onRefresh={onRefreshToolReport}
+          headingId={toolsHeadingId}
+        />
       </div>
     </Sheet>
   );

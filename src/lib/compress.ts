@@ -7,6 +7,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import { ensureToolsOnPath } from "./tools";
 import { safeFilename } from "./validate";
 import {
   defaultPercent,
@@ -16,6 +17,10 @@ import {
 } from "./compress-presets";
 
 export type { Analysis } from "./compress-presets";
+
+// Before anything here spawns a child: the directory holding the copies
+// Pullbox fetched for itself goes in front of the inherited PATH.
+ensureToolsOnPath();
 
 export const FFMPEG_BIN = process.env.PULLBOX_FFMPEG ?? "ffmpeg";
 export const FFPROBE_BIN = process.env.PULLBOX_FFPROBE ?? "ffprobe";

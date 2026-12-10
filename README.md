@@ -17,11 +17,24 @@ described below.
 
 <img src="docs/images/01-download.png" alt="The download screen" width="100%">
 
-## Prerequisites — read this first
+## What Pullbox needs
 
-Pullbox shells out to `yt-dlp` and `ffmpeg`. **They are not bundled, and the
-app cannot download anything without them.** `ffprobe` ships with `ffmpeg`, so
-installing `ffmpeg` covers both.
+Pullbox shells out to `yt-dlp` and `ffmpeg` — `ffprobe` ships with `ffmpeg`, so
+that is two downloads, not three. **You do not have to install them.** On first
+launch Pullbox offers to fetch them itself: it downloads each one from the
+project that publishes it, checks it against that project's own sha256, and
+keeps it in its own folder. Nothing is installed system-wide, and removing that
+folder undoes all of it.
+
+They are fetched rather than bundled on purpose. `yt-dlp` ages badly, because
+the sites it reads keep changing, so a copy frozen inside an installer stops
+working weeks after release. Fetching also means the GPL ffmpeg build is one
+your machine gets from upstream rather than one this MIT project redistributes.
+When a site that used to work stops, **Tools → Fetch current copies** gets a
+current `yt-dlp`, which is almost always the fix.
+
+If you would rather manage them yourself, Pullbox uses whatever is already on
+your `PATH` and never shows the setup screen:
 
 | Platform | Install                                      |
 | -------- | -------------------------------------------- |
@@ -31,9 +44,8 @@ installing `ffmpeg` covers both.
 
 On Windows, Scoop (`scoop install yt-dlp ffmpeg`) and Chocolatey
 (`choco install yt-dlp ffmpeg`) work just as well. On Linux, if your distro's
-`yt-dlp` is old — it ages badly, because the sites it reads keep changing —
-`pipx install yt-dlp` gets a current one, and the distro package still covers
-`ffmpeg`.
+`yt-dlp` is old, `pipx install yt-dlp` gets a current one, and the distro
+package still covers `ffmpeg`.
 
 `gallery-dl` is optional. It is what enumerates the individual items of a
 Pinterest, Instagram or X post, so without it a multi-item post cannot be
@@ -43,7 +55,8 @@ package manager.
 
 If a binary lives somewhere unusual, point Pullbox at it instead of fighting
 your `PATH` — see [Configuration](#configuration) for `PULLBOX_YTDLP`,
-`PULLBOX_FFMPEG`, `PULLBOX_FFPROBE` and `PULLBOX_GALLERYDL`.
+`PULLBOX_FFMPEG`, `PULLBOX_FFPROBE` and `PULLBOX_GALLERYDL`. `PULLBOX_TOOLS_DIR`
+moves the folder Pullbox keeps its own copies in.
 
 ## Install
 

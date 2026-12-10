@@ -4,10 +4,12 @@ import { ToolboxIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { FocusOnboarding } from "./focus-onboarding";
 import { MusicPlayerProvider } from "./music-player";
+import { ToolSetup } from "./tool-setup";
 import { ToolsSheet } from "./tools-sheet";
 import { NAV_TOOLS, TOOLS, TOOL_ORDER, ToolPanel, type Tool } from "./tools";
 import { PlayerProvider } from "./video-player";
 import type { Focus } from "@/lib/preferences";
+import type { ToolReport } from "@/lib/tools";
 
 /**
  * The window.
@@ -16,7 +18,13 @@ import type { Focus } from "@/lib/preferences";
  * the right nav and a configured install never flashes the question. Nothing
  * here reads the preference again on mount.
  */
-export function AppShell({ initialFocus }: { initialFocus: Focus | null }) {
+export function AppShell({
+  initialFocus,
+  initialTools,
+}: {
+  initialFocus: Focus | null;
+  initialTools: ToolReport;
+}) {
   const [focus, setFocus] = useState<Focus | null>(initialFocus);
   /**
    * The tools are separate programs that share a window, not tabs over one
@@ -49,12 +57,43 @@ export function AppShell({ initialFocus }: { initialFocus: Focus | null }) {
     }
   }
 
+  const [tools, setTools] = useState(initialTools);
+  /** Pressing past the setup screen is remembered for this run only: the next
+   * launch asks again, because the programs are still missing. */
+  const [skippedSetup, setSkippedSetup] = useState(false);
+
+  /** Asked again after an install, rather than assumed: the only thing that
+   * settles whether a program is usable is running it. */
+  async function refreshTools() {
+    try {
+      const res = await fetch("/api/tools");
+      if (!res.ok) throw new Error("unavailable");
+      setTools((await res.json()) as ToolReport);
+    } catch {
+      // The install itself reported success, so do not trap anyone here over
+      // a failed status read.
+      setSkippedSetup(true);
+    }
+  }
+
   if (focus === null) {
     return (
       <FocusOnboarding
         onPick={(next) => void commitFocus(next)}
         pending={pending}
         error={error}
+      />
+    );
+  }
+
+  // After the focus question, not before it: that one is instant and about
+  // identity, while this one wants the network.
+  if (!tools.ready && !skippedSetup) {
+    return (
+      <ToolSetup
+        report={tools}
+        onReady={() => void refreshTools()}
+        onSkip={() => setSkippedSetup(true)}
       />
     );
   }
@@ -156,6 +195,8 @@ export function AppShell({ initialFocus }: { initialFocus: Focus | null }) {
           onChangeFocus={(next) => void commitFocus(next)}
           focusPending={pending}
           focusError={error}
+          toolReport={tools}
+          onRefreshToolReport={() => void refreshTools()}
         />
       </PlayerProvider>
     </MusicPlayerProvider>
