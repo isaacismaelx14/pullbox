@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS is built once per architecture on a runner of that
+          # architecture, never cross-compiled. The stager ships the node
+          # runtime by copying the one running it, so an x86_64 app built on an
+          # arm64 runner would bundle an arm64 node and fail to start on the
+          # machines it was built for.
+          - os: macos-latest
+            label: macOS (Apple silicon)
+            args: --target aarch64-apple-darwin
+          - os: macos-13
+            label: macOS (Intel)
+            args: --target x86_64-apple-darwin
+          - os: ubuntu-22.04
+            label: Linux
+            # rpm is left out: it needs rpmbuild on the runner, and .deb plus
+            # AppImage already cover the distributions this is tested on.
+            args: --bundles deb,appimage
+          - os: windows-latest
+            label: Windows
+            args: --bundles msi,nsis
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Linux webview and its build dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+            librsvg2-dev patchelf libxdo-dev libssl-dev build-essential file
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin' || matrix.os == 'macos-13' && 'x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      # Builds the Next.js server and stages it, with the node runtime, where
+      # the Tauri shell expects to find them. tauri.conf.json declares no
+      # beforeBuildCommand, so nothing else triggers this.
+      - run: pnpm desktop:prepare
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Pullbox ${{ github.ref_name }}
+          releaseDraft: true
+          releaseBody: |
+            Pullbox needs `yt-dlp` and `ffmpeg` on your PATH. See the README for
+            the one-line install on each platform.
+          args: ${{ matrix.args }}
