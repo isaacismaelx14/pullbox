@@ -1,116 +1,20 @@
-"use client";
-
-import {
-  ArrowsInSimpleIcon,
-  DownloadSimpleIcon,
-  FoldersIcon,
-  MusicNotesIcon,
-} from "@phosphor-icons/react";
-import { useState } from "react";
-import { Compressor } from "@/components/compressor";
-import { Downloader } from "@/components/downloader";
-import { Music } from "@/components/music";
-import { Organizer } from "@/components/organizer";
-import { MusicPlayerProvider } from "@/components/music-player";
-import { PlayerProvider } from "@/components/video-player";
-
-type Mode = "download" | "compress" | "music" | "organize";
-
-const MODES: { value: Mode; label: string; Icon: typeof DownloadSimpleIcon }[] =
-  [
-    { value: "download", label: "Download", Icon: DownloadSimpleIcon },
-    { value: "compress", label: "Compress", Icon: ArrowsInSimpleIcon },
-    { value: "music", label: "Music", Icon: MusicNotesIcon },
-    { value: "organize", label: "Organize", Icon: FoldersIcon },
-  ];
+import { AppShell } from "@/components/app-shell";
+import { readPreferences } from "@/lib/preferences";
 
 /**
- * Each tool states what it does with the network. "Runs locally" is about where
- * the work happens and what leaves the machine, not about having no network —
- * fetching a video, or a cover, is the job. Anything that *sends* a derivative
- * of the user's own files says so in its own words, inside that tool.
+ * The focus lives in a file that is written while the app is running, so this
+ * page cannot be prerendered at build time — that would bake in whatever was
+ * on disk on the build machine, which is nothing.
  */
-const FOOTERS: Record<Mode, string> = {
-  download:
-    "Runs locally. Download only what you have the rights to. Sharing a torrent stays off until you turn it on.",
-  compress: "Runs locally. Nothing is uploaded anywhere but this machine.",
-  music: "Runs locally. Covers, credits and lyrics are looked up online.",
-  organize: "Runs locally. Files are moved on this machine, never copied away.",
-};
+export const dynamic = "force-dynamic";
 
-const PANELS: Record<Mode, () => React.ReactElement> = {
-  download: Downloader,
-  compress: Compressor,
-  music: Music,
-  organize: Organizer,
-};
-
-export default function Home() {
-  /**
-   * The tools are separate programs that share a window, not tabs over one
-   * document, so only the active one is mounted. None holds state another needs.
-   */
-  const [mode, setMode] = useState<Mode>("download");
-  const Panel = PANELS[mode];
-
-  return (
-    // One player overlay above every tool, so none has to carry its own.
-    // The music bar wraps it in turn: its <audio> must outlive every panel
-    // switch, so it sits above the tool that is being swapped underneath.
-    <MusicPlayerProvider>
-      <PlayerProvider>
-        <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-5 sm:px-8">
-            <span className="shrink-0 text-[15px] font-semibold tracking-tight text-ink">
-              Pullbox
-            </span>
-
-            <div
-              role="radiogroup"
-              aria-label="Mode"
-              className="flex min-w-0 gap-1 rounded-control border border-line bg-surface-2 p-1"
-            >
-              {MODES.map(({ value, label, Icon }) => {
-                const active = value === mode;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-label={label}
-                    onClick={() => setMode(value)}
-                    className={[
-                      "flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-2.5",
-                      active
-                        ? "bg-accent text-accent-ink"
-                        : "text-muted hover:bg-surface hover:text-ink",
-                    ].join(" ")}
-                  >
-                    <Icon size={15} weight={active ? "bold" : "regular"} />
-                    {/* Four tools do not fit as words on a narrow window, and
-                      the icons carry the meaning; the label stays for screen
-                      readers either way. */}
-                    <span className="hidden lg:inline">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </header>
-
-        {/* Full width and no padding of its own: each tool carries its own
-          column, and the downloads bar needs the whole page to stick across. */}
-        <main className="flex w-full flex-1 flex-col">
-          <Panel />
-        </main>
-
-        <footer className="border-t border-line">
-          <div className="mx-auto max-w-3xl px-5 py-6 text-[12.5px] text-muted sm:px-8">
-            {FOOTERS[mode]}
-          </div>
-        </footer>
-      </PlayerProvider>
-    </MusicPlayerProvider>
-  );
+/**
+ * A server shell over a client window, for one reason: the nav depends on an
+ * answer kept on disk. Read in the browser it would arrive a frame late, and
+ * every launch would flash the wrong nav — or the first-run question — at
+ * someone who answered it months ago.
+ */
+export default async function Home() {
+  const { focus } = await readPreferences();
+  return <AppShell initialFocus={focus} />;
 }

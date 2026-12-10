@@ -40,7 +40,7 @@ import { DownloadsDrawer } from "./downloads-drawer";
 import { isTerminal } from "./job-card";
 import { TorrentPreviewCard } from "./torrent-preview";
 import { Field, inputClass, Segmented } from "./ui";
-import { VersionPicker } from "./version-picker";
+import { VersionRow } from "./version-picker";
 import {
   readTorrentFile,
   TorrentEngineProvider,
@@ -231,15 +231,15 @@ function clipOrderError(start: string, end: string): string | null {
  * it, and the workspace below reads it — so the exported component is nothing
  * but the mount point.
  */
-export function Downloader() {
+export function Downloader({ startInAudio }: { startInAudio: boolean }) {
   return (
     <TorrentEngineProvider>
-      <DownloadWorkspace />
+      <DownloadWorkspace startInAudio={startInAudio} />
     </TorrentEngineProvider>
   );
 }
 
-function DownloadWorkspace() {
+function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
   const reduce = useReducedMotion();
   /**
    * The control half only, never the queue: the drawer is what shows live
@@ -253,7 +253,14 @@ function DownloadWorkspace() {
    * picking one up front is an option rather than a step.
    */
   const [active, setActive] = useState<Source | null>(null);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  /**
+   * A starting point, not a lock: the music focus opens the form on audio, the
+   * user can still switch to video on any link, and the reset after a submit
+   * keeps whichever mode they last chose.
+   */
+  const [draft, setDraft] = useState<Draft>(
+    startInAudio ? { ...EMPTY_DRAFT, mode: "audio" } : EMPTY_DRAFT,
+  );
   /**
    * Kept out of the draft: it is an answer about a link rather than a choice
    * the user made, and nothing in the payload depends on it.
@@ -514,9 +521,16 @@ function DownloadWorkspace() {
           counterpart: data.counterpart ?? null,
         });
       })
-      // The route reports a failure as nulls rather than an error, so there is
-      // nothing to show here either way: the control simply stays away.
-      .catch(() => {});
+      .catch((err: Error) => {
+        // An aborted ask belongs to a link that is gone; its answer would be
+        // dropped at render time anyway.
+        if (err.name === "AbortError") return;
+        if (counterpartAsk.current !== counterpartUrl) return;
+        // The route reports "none found" as nulls, so reaching here means the
+        // request itself failed. Recorded as nulls all the same: there is
+        // nothing to offer, and the in-flight hint must not hang for ever.
+        setVersions({ forUrl: counterpartUrl, kind: null, counterpart: null });
+      });
 
     return () => controller.abort();
   }, [counterpartUrl]);
@@ -529,6 +543,16 @@ function DownloadWorkspace() {
    */
   const matchedVersions =
     versions !== null && versions.forUrl === normalizedUrl ? versions : null;
+
+  /**
+   * The lookup has been asked for and has not answered yet. Derived rather
+   * than stored for the same reason the answer is matched on `forUrl`: state
+   * kept for an older link leaves this true for the new one by itself, with no
+   * effect clearing anything.
+   */
+  const versionsPending =
+    counterpartUrl !== null &&
+    (versions === null || versions.forUrl !== counterpartUrl);
 
   const versionChoice: { current: VersionKind; counterpart: Version } | null =
     matchedVersions !== null && matchedVersions.counterpart !== null
@@ -1106,28 +1130,56 @@ function DownloadWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="flex gap-3.5 rounded-card border border-line bg-surface p-3"
+              className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3"
             >
-              {meta.thumbnail ? (
-                // Thumbnails come from several CDN hosts, so a plain img avoids
-                // whitelisting every possible remote pattern.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={meta.thumbnail}
-                  alt=""
-                  className="h-[62px] w-28 shrink-0 rounded-[8px] bg-surface-2 object-cover"
+              <div className="flex gap-3.5">
+                {meta.thumbnail ? (
+                  // Thumbnails come from several CDN hosts, so a plain img
+                  // avoids whitelisting every possible remote pattern.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={meta.thumbnail}
+                    alt=""
+                    className="h-[62px] w-28 shrink-0 rounded-[8px] bg-surface-2 object-cover"
+                  />
+                ) : null}
+                <div className="min-w-0 flex-1 self-center">
+                  <p className="line-clamp-2 text-[14px] leading-snug font-medium text-ink">
+                    {meta.title}
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-muted">
+                    {[meta.uploader, formatDuration(meta.duration)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+              </div>
+              {/* YouTube Music publishes the same recording twice, and until
+                now the app made the user go and find the other one. The choice
+                belongs here, next to the title: it says which recording is
+                being downloaded, which is a different question from the format
+                bars below. Mounted with the card rather than with the answer,
+                so the four-second wait is visible and the answer — chips or,
+                usually, nothing — lands in a row that is already there. */}
+              {counterpartUrl !== null ? (
+                <VersionRow
+                  pending={versionsPending}
+                  current={versionChoice?.current ?? null}
+                  currentDuration={duration}
+                  counterpartDuration={
+                    versionChoice?.counterpart.duration ?? null
+                  }
+                  disabled={submitting}
+                  // Switching is a pasted link like any other: the field takes
+                  // the other url and the one probe path re-runs, so the
+                  // ladder, the codec note and the clip limits all come back
+                  // for that video rather than being patched up here.
+                  onSwitch={() => {
+                    if (versionChoice !== null)
+                      handleUrlChange(versionChoice.counterpart.url);
+                  }}
                 />
               ) : null}
-              <div className="min-w-0 flex-1 self-center">
-                <p className="line-clamp-2 text-[14px] leading-snug font-medium text-ink">
-                  {meta.title}
-                </p>
-                <p className="mt-1 text-[12.5px] text-muted">
-                  {[meta.uploader, formatDuration(meta.duration)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
             </motion.div>
           ) : current?.status === "error" ? (
             <motion.p
@@ -1247,37 +1299,6 @@ function DownloadWorkspace() {
               transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-4"
             >
-              {/* YouTube Music publishes the same recording twice, and until
-                now the app made the user go and find the other one. It lands
-                seconds after the panel does, so it fades in on its own rather
-                than holding anything back, and nothing below it re-mounts.
-                A carousel has no such thing, hence the item guard. */}
-              <AnimatePresence initial={false}>
-                {versionChoice !== null && !multiItem ? (
-                  <motion.div
-                    key="version"
-                    initial={reduce ? false : { opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                    transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <VersionPicker
-                      current={versionChoice.current}
-                      counterpart={versionChoice.counterpart}
-                      currentDuration={duration}
-                      disabled={submitting}
-                      // Switching is a pasted link like any other: the field
-                      // takes the other url and the one probe path re-runs, so
-                      // the ladder, the codec note and the clip limits all come
-                      // back for that video rather than being patched up here.
-                      onSwitch={() =>
-                        handleUrlChange(versionChoice.counterpart.url)
-                      }
-                    />
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-
               {/* Resolution, audio and trimming belong to the yt-dlp path. A
                 picked carousel item goes through gallery-dl, which fetches it
                 at full size and has no such knobs, so offering them would be
