@@ -9,6 +9,7 @@
 
 pub mod compress_presets;
 pub mod js;
+pub mod lyrics;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;

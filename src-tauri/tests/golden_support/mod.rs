@@ -35,6 +35,29 @@ pub fn number(value: &Value) -> Option<f64> {
     value.as_f64()
 }
 
+/// JavaScript has one number type, so a golden's `12` and a port's `12.0` are
+/// the same value. serde_json keeps them in separate `Number` variants and its
+/// own equality compares the variant, which would fail a correct port over a
+/// difference that does not exist in the language being ported.
+fn same(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Number(left), Value::Number(right)) => match (left.as_f64(), right.as_f64()) {
+            (Some(x), Some(y)) => x == y,
+            _ => left == right,
+        },
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right.iter()).all(|(x, y)| same(x, y))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, value)| right.get(key).is_some_and(|other| same(value, other)))
+        }
+        _ => actual == expected,
+    }
+}
+
 /// Runs every case and reports all disagreements at once, so one run says how
 /// far off the port is rather than stopping at the first difference.
 pub fn check(golden_json: &str, call: impl Fn(&str, &[Value]) -> Value) {
@@ -58,7 +81,7 @@ pub fn check(golden_json: &str, call: impl Fn(&str, &[Value]) -> Value) {
 
         let expected = case.get("ok").cloned().unwrap_or(Value::Null);
         let actual = call(name, &args);
-        if actual != expected {
+        if !same(&actual, &expected) {
             failures.push(format!(
                 "{name}({}) -> {actual}, golden says {expected}",
                 serde_json::to_string(raw).unwrap_or_default(),
