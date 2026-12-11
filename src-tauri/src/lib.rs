@@ -15,6 +15,7 @@ pub mod tools;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;
+pub mod youtube_versions;
 pub mod zip;
 
 use std::io::{Read, Write};
