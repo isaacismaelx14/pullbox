@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.1](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.0...pullbox-v0.2.1) (2026-12-11)
+
+
+### Fixes
+
+* **ci:** stop release-please from breaking the format check ([c1935f2](https://github.com/isaacismaelx14/pullbox/commit/c1935f225311b7ec7ccadcb9ed1df982a918f765))
+* **desktop:** ship a server the app can actually start ([3171be8](https://github.com/isaacismaelx14/pullbox/commit/3171be8b266479d15eef466d08b419f86ecd2d96))
+* **downloads:** queue a playlist instead of hiding it behind one card ([bd4c2db](https://github.com/isaacismaelx14/pullbox/commit/bd4c2db32307fff1ed37514411bbe61be9d3a325))
+
+
+### Documentation
+
+* give the code of conduct a contact to report to ([b7a79cb](https://github.com/isaacismaelx14/pullbox/commit/b7a79cb04003d7f03bba9a6c004045c42f116b7f))
+
 ## [0.2.0](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.1.0...pullbox-v0.2.0) (2026-12-10)
 
 
