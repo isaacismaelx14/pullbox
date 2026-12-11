@@ -43,4 +43,5 @@ tokio = { version = "1", features = [
   "sync",
   "time",
 ] }
+url = "2"
 uuid = { version = "1", features = ["v4"] }
