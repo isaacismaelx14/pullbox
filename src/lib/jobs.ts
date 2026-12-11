@@ -609,7 +609,15 @@ async function probeJson(
 ): Promise<Record<string, unknown>> {
   const raw = await run(
     YTDLP_BIN,
-    ["-J", "--no-playlist", "--no-warnings", ...extra, ...authArgs(), "--", url],
+    [
+      "-J",
+      "--no-playlist",
+      "--no-warnings",
+      ...extra,
+      ...authArgs(),
+      "--",
+      url,
+    ],
     30_000,
   );
 

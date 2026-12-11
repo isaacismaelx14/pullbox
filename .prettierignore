@@ -3,5 +3,9 @@ pnpm-lock.yaml
 src-tauri/target
 src-tauri/gen
 
-# Written by release-please, which formats it its own way.
+# Written by release-please, which formats them its own way. The manifest is
+# the one that bit: every release rewrites it as {".":"0.2.0"}, prettier wants
+# the spaces, and the check then fails on the merge commit of a release that
+# nobody is going to think to reformat by hand.
 CHANGELOG.md
+.release-please-manifest.json
