@@ -83,10 +83,31 @@ release workflow builds:
 - **Windows** — an `.msi` and an NSIS `.exe`.
 - **Linux** — a `.deb` and an `.AppImage`.
 
-Releases are **unsigned**. macOS Gatekeeper will refuse the app on first open;
-right-click it in Finder, choose Open, and confirm. Windows SmartScreen will
-warn; choose More info, then Run anyway. If you would rather not trust an
-unsigned build, build it from source below — it is the same code.
+Releases carry an **ad-hoc signature** and are **not notarized**, so every
+platform will stop you the first time.
+
+#### macOS: three steps, and the third one is buried
+
+1. Open it. macOS refuses, saying it cannot check the app for malicious
+   software. Click **Done** — not **Move to Trash**.
+2. Open **System Settings → Privacy & Security** and scroll to the bottom.
+   There is a line naming Pullbox and a button marked **Open Anyway**.
+3. Click it and confirm with Touch ID or your password. Pullbox opens, and
+   every later launch opens normally.
+
+Do not go looking for the old right-click → Open shortcut. macOS Sequoia
+removed it, so on Sequoia and later the detour through System Settings is the
+only route.
+
+An earlier release said the app was _damaged_ and offered nothing but the
+Trash. That was a broken bundle rather than a verdict about you, and it is
+fixed — "cannot be verified" is the message to expect now.
+
+**Windows** — SmartScreen warns; choose **More info**, then **Run anyway**.
+
+If you would rather not go through any of this, build it from source below. It
+is the same code, and a build that never came from a browser carries no
+quarantine flag, so it simply opens.
 
 ### Platform support, honestly
 
