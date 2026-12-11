@@ -8,6 +8,7 @@
 //! piece of real logic down here — the BitTorrent engine in [`torrent`].
 
 pub mod torrent;
+pub mod track_name;
 pub mod validate;
 
 use std::io::{Read, Write};
