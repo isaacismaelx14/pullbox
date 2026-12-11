@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.2](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.1...pullbox-v0.2.2) (2026-12-11)
+
+
+### Fixes
+
+* **desktop:** keep Windows from opening a console next to the app ([e41285c](https://github.com/isaacismaelx14/pullbox/commit/e41285c102565249cefbc93bf3efbbda6819411b))
+
+
+### Documentation
+
+* say what macOS actually does on first open ([c50158d](https://github.com/isaacismaelx14/pullbox/commit/c50158d9889ce5ee23c7f69e7773727761d4cb06))
+
 ## [0.2.1](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.0...pullbox-v0.2.1) (2026-12-11)
 
 
