@@ -1,0 +1,135 @@
+{
+  "$comment": [
+    "Fixtures for src/lib/zip.ts, read by both the TypeScript and the Rust suite.",
+    "Regenerate with: node tests/fixtures/zip/make-fixtures.mjs",
+    "",
+    "Each archive carries its bytes as base64 and what the reader should make of",
+    "them. `entries` is listZip's answer; `extract` maps an entry name to the",
+    "exact text it yields. The *Throws keys record the message instead, because",
+    "half of what this reader has to get right is refusing an archive it cannot",
+    "read rather than returning something plausible."
+  ],
+  "archives": {
+    "plain": {
+      "note": "one STORED entry and one DEFLATED entry, no extra fields",
+      "base64": "UEsDBBQAAAAAAAAAAADqWQZsDQAAAA0AAAAJAAAAbm90ZXMudHh0c3RvcmVkIGJ5dGVzClBLAwQUAAAACAAAAAAAyCIDxz8AAAAEAQAAEwAAAG5lc3RlZC9ncmVldGluZy50eHTVzIENgDAIBMBVfgDjTiR8SxMqBjBxfOfwBjije2BkbLQRY739JA8kb0pTUQHlcGnCpFCx2bauiQ5onLD/Bx9QSwECFAAUAAAAAAAAAAAA6lkGbA0AAAANAAAACQAAAAAAAAAAAAAAAAAAAAAAbm90ZXMudHh0UEsBAhQAFAAAAAgAAAAAAMgiA8c/AAAABAEAABMAAAAAAAAAAAAAAAAANAAAAG5lc3RlZC9ncmVldGluZy50eHRQSwUGAAAAAAIAAgB4AAAApAAAAAAA",
+      "entries": [
+        {
+          "name": "notes.txt",
+          "method": 0,
+          "compressedSize": 13,
+          "localHeaderOffset": 0
+        },
+        {
+          "name": "nested/greeting.txt",
+          "method": 8,
+          "compressedSize": 63,
+          "localHeaderOffset": 52
+        }
+      ],
+      "extract": {
+        "notes.txt": "stored bytes\n",
+        "nested/greeting.txt": "hello from the fixture, repeated so deflate has something to do. hello from the fixture, repeated so deflate has something to do. hello from the fixture, repeated so deflate has something to do. hello from the fixture, repeated so deflate has something to do. "
+      }
+    },
+    "localExtraDiffers": {
+      "note": "local extra is 13 bytes, central extra is 9; reading the wrong one breaks inflate",
+      "base64": "UEsDBBQAAAAIAAAAAACtfhj+NAAAADYAAAAKAA0Ab2Zmc2V0LnR4dFVUBQABAgMEBQYHCAkFwcENgDAMA8A/U3gCdoqKIZWsRAp+MD53TkK9QuDnCdyburBfqOvhwBkFJ7FYnhC6eB4/UEsBAhQAFAAAAAgAAAAAAK1+GP40AAAANgAAAAoACQAAAAAAAAAAAAAAAAAAAG9mZnNldC50eHRVVAEAAQIDBAVQSwUGAAAAAAEAAQBBAAAAaQAAAAAA",
+      "entries": [
+        {
+          "name": "offset.txt",
+          "method": 8,
+          "compressedSize": 52,
+          "localHeaderOffset": 0
+        }
+      ],
+      "extract": {
+        "offset.txt": "the local extra field is longer than the central one.\n"
+      }
+    },
+    "withComment": {
+      "note": "300 bytes of archive comment after the end record, which the scan walks back over",
+      "base64": "UEsDBBQAAAAIAAAAAAAHlr6FGQAAABcAAAANAAAAY29tbWVudGVkLnR4dEvLL81LUShILC5RKMlIVUjOz81NzSvhAgBQSwECFAAUAAAACAAAAAAAB5a+hRkAAAAXAAAADQAAAAAAAAAAAAAAAAAAAAAAY29tbWVudGVkLnR4dFBLBQYAAAAAAQABADsAAABEAAAALAEgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+      "entries": [
+        {
+          "name": "commented.txt",
+          "method": 8,
+          "compressedSize": 25,
+          "localHeaderOffset": 0
+        }
+      ],
+      "extract": {
+        "commented.txt": "found past the comment\n"
+      }
+    },
+    "notAZip": {
+      "note": "plain text, no end-of-central-directory record",
+      "base64": "dGhpcyBmaWxlIGlzIG5vdCBhbiBhcmNoaXZlIGF0IGFsbC4KdGhpcyBmaWxlIGlzIG5vdCBhbiBhcmNoaXZlIGF0IGFsbC4KdGhpcyBmaWxlIGlzIG5vdCBhbiBhcmNoaXZlIGF0IGFsbC4K",
+      "listThrows": "this is not a zip archive"
+    },
+    "zip64Directory": {
+      "note": "directory offset is all ones, which means the real value lives in a ZIP64 field",
+      "base64": "UEsDBBQAAAAIAAAAAADssf06HwAAAB0AAAAHAAAAYmlnLnR4dCsoSi1JzUtRKMnILFZILErOyCxLVcgsVsgoTU/lAgBQSwECFAAUAAAACAAAAAAA7LH9Oh8AAAAdAAAABwAAAAAAAAAAAAAAAAAAAAAAYmlnLnR4dFBLBQYAAAAAAQABADUAAAD/////AAA=",
+      "listThrows": "zip64 archives are not supported"
+    },
+    "unsupportedMethod": {
+      "note": "method 12 (bzip2), which this reader does not implement",
+      "base64": "UEsDBBQAAAAMAAAAAADwAf5cHAAAABoAAAALAAAAYnppcHBlZC50eHRLzs8tKEotLk5NUSjOz01VyC/JSC1SKE+s5AIAUEsBAhQAFAAAAAwAAAAAAPAB/lwcAAAAGgAAAAsAAAAAAAAAAAAAAAAAAAAAAGJ6aXBwZWQudHh0UEsFBgAAAAABAAEAOQAAAEUAAAAAAA==",
+      "entries": [
+        {
+          "name": "bzipped.txt",
+          "method": 12,
+          "compressedSize": 28,
+          "localHeaderOffset": 0
+        }
+      ],
+      "extractThrows": {
+        "bzipped.txt": "unsupported compression method 12"
+      }
+    },
+    "declaredSizeTooLarge": {
+      "note": "central directory claims 9999 compressed bytes for a much smaller entry",
+      "base64": "UEsDBBQAAAAIAAAAAAD8o2uYHQAAABsAAAAJAAAAc2hvcnQudHh0K8lIVUhJTc5JLEpNUSjOrEpVyCxWSFTIyUzlAgBQSwECFAAUAAAACAAAAAAA/KNrmA8nAAAbAAAACQAAAAAAAAAAAAAAAAAAAAAAc2hvcnQudHh0UEsFBgAAAAABAAEANwAAAEQAAAAAAA==",
+      "entries": [
+        {
+          "name": "short.txt",
+          "method": 8,
+          "compressedSize": 9999,
+          "localHeaderOffset": 0
+        }
+      ],
+      "extractThrowsPrefix": {
+        "short.txt": "the archive ended early at byte"
+      }
+    },
+    "badLocalSignature": {
+      "note": "the local header signature is garbage, so the entry cannot be located",
+      "base64": "BAMCARQAAAAIAAAAAADKdAXqFwAAABUAAAAOAAAAaGVhZGVybGVzcy50eHTLy1fIyU9OzFHISE1MSS1SyEgtSuUCAFBLAQIUABQAAAAIAAAAAADKdAXqFwAAABUAAAAOAAAAAAAAAAAAAAAAAAAAAABoZWFkZXJsZXNzLnR4dFBLBQYAAAAAAQABADwAAABDAAAAAAA=",
+      "entries": [
+        {
+          "name": "headerless.txt",
+          "method": 8,
+          "compressedSize": 23,
+          "localHeaderOffset": 0
+        }
+      ],
+      "extractThrows": {
+        "headerless.txt": "no local header for headerless.txt"
+      }
+    }
+  },
+  "sha256": [
+    {
+      "content": "",
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "content": "hello\n",
+      "digest": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
+    },
+    {
+      "content": "the quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\nthe quick brown fox\n",
+      "digest": "0dd5e0c139f002b4ba9909c88a7a50ec1788e25feab97c45296c515fd15ce7d2"
+    }
+  ]
+}
