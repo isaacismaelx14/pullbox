@@ -14,6 +14,7 @@ pub mod tool_sources;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;
+pub mod zip;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
