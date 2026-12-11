@@ -11,6 +11,8 @@ pub mod torrent;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -147,6 +149,11 @@ fn child_path() -> std::ffi::OsString {
     std::env::join_paths(parts).unwrap_or(inherited)
 }
 
+/// CREATE_NO_WINDOW. Named here because the winapi crate is not a dependency
+/// and a bare 0x08000000 at the call site says nothing.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// The staged runtime keeps the host executable's extension: Windows will not
 /// launch an `exec`-bit-less, extension-less file, and the stager names it to
 /// match.
@@ -249,6 +256,13 @@ fn spawn_server(
     torrent: Option<&TorrentEngine>,
 ) -> std::io::Result<Child> {
     let mut command = Command::new(node);
+
+    // `windows_subsystem = "windows"` in main.rs silences the console for this
+    // process only. node.exe is a console-subsystem binary, so without this flag
+    // Windows hands the child a console of its own and a black window sits next
+    // to the app for as long as the server runs.
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
 
     if let Some(engine) = torrent {
         // Without these two the Torrent tool reports the engine as unavailable
