@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.2...pullbox-v0.3.0) (2026-12-11)
+
+
+### Features
+
+* **desktop:** update Pullbox from inside Pullbox ([8f81749](https://github.com/isaacismaelx14/pullbox/commit/8f81749e1b806ce365f3f3ab2f01e5acd378b822))
+
 ## [0.2.2](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.1...pullbox-v0.2.2) (2026-12-11)
 
 
