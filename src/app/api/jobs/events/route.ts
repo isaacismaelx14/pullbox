@@ -1,28 +1,21 @@
-import {
-  ensureReady,
-  getJob,
-  subscribe,
-  toView,
-  type JobStatus,
-  type JobView,
-} from "@/lib/jobs";
+import { ensureReady, listJobs, subscribeAll, type JobView } from "@/lib/jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const TERMINAL: JobStatus[] = ["done", "error", "canceled"];
-
-export async function GET(
-  request: Request,
-  context: RouteContext<"/api/jobs/[id]/events">,
-) {
+/**
+ * One connection for the whole queue.
+ *
+ * The per-job route is still the right shape for a window watching a single
+ * download, but it cannot be the shape for a window watching a list: a browser
+ * will hold six connections to this origin and no more, so a stream each would
+ * strand most of the queue and the page's own requests behind it.
+ *
+ * Unlike that route this one never closes itself. A finished job is news like
+ * any other, and the connection stays up for whatever is queued next.
+ */
+export async function GET(request: Request) {
   await ensureReady();
-  const { id } = await context.params;
-  const job = getJob(id);
-
-  if (!job) {
-    return new Response("Unknown job.", { status: 404 });
-  }
 
   const encoder = new TextEncoder();
 
@@ -55,16 +48,11 @@ export async function GET(
         }
       };
 
-      send(toView(job));
-      if (TERMINAL.includes(job.status)) {
-        close();
-        return;
-      }
+      // The current state first, so a window that has just connected is not
+      // waiting on the next change to learn what is already running.
+      for (const job of listJobs()) send(job);
 
-      unsubscribe = subscribe(id, (view) => {
-        send(view);
-        if (TERMINAL.includes(view.status)) close();
-      });
+      unsubscribe = subscribeAll(send);
 
       // Keeps intermediaries from dropping an idle connection during long muxes.
       heartbeat = setInterval(() => {

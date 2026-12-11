@@ -61,5 +61,22 @@ export async function POST(request: Request) {
     heights: metaOk ? meta.heights : [],
     appleNative: metaOk ? meta.appleNative : [],
     items: list,
+    /**
+     * Titles and lengths, and no links. The page only has to tell a person
+     * what they pasted and how much of it there is. The item links stay on
+     * this side, so the fan-out reads them from this same probe instead of
+     * trusting a list of URLs posted back to us.
+     */
+    playlist:
+      metaOk && meta.playlist
+        ? {
+            title: meta.playlist.title,
+            count: meta.playlist.count,
+            items: meta.playlist.items.map((item) => ({
+              title: item.title,
+              duration: item.duration,
+            })),
+          }
+        : null,
   });
 }
