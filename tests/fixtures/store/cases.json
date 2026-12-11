@@ -323,6 +323,142 @@
       }
     },
     {
+      "id": "cacheKeepsWholeRow",
+      "name": "a stored row is handed back exactly as it came",
+      "comment": [
+        "isSuggestion checks the id and the title and nothing else, so the",
+        "row is stored as it arrived: a sparse one survives, and a field",
+        "nobody declared survives too. A port that named all seven fields of",
+        "Suggestion would reject the sparse row and drop the extra one, and",
+        "no other case here would notice."
+      ],
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -1000
+            },
+            "suggestions": [
+              {
+                "id": "mbid-full",
+                "title": "La Santa",
+                "artist": "Bad Bunny",
+                "album": "YHLQMDLG",
+                "year": "2020",
+                "coverUrl": "https://coverartarchive.org/release/x/front",
+                "score": 97
+              },
+              {
+                "id": "mbid-sparse",
+                "title": "Only two fields"
+              },
+              {
+                "id": "mbid-odd",
+                "title": "Has a field nobody declared",
+                "artist": null,
+                "album": null,
+                "year": null,
+                "coverUrl": null,
+                "score": 50,
+                "disambiguation": "live at Hiram Bithorn"
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": [
+          {
+            "id": "mbid-full",
+            "title": "La Santa",
+            "artist": "Bad Bunny",
+            "album": "YHLQMDLG",
+            "year": "2020",
+            "coverUrl": "https://coverartarchive.org/release/x/front",
+            "score": 97
+          },
+          {
+            "id": "mbid-sparse",
+            "title": "Only two fields"
+          },
+          {
+            "id": "mbid-odd",
+            "title": "Has a field nobody declared",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 50,
+            "disambiguation": "live at Hiram Bithorn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cacheRoundTripsWholeRow",
+      "name": "and written back out without losing or inventing a field",
+      "ask": "writeCached",
+      "args": {
+        "key": "k",
+        "suggestions": [
+          {
+            "id": "mbid-full",
+            "title": "La Santa",
+            "artist": "Bad Bunny",
+            "album": "YHLQMDLG",
+            "year": "2020",
+            "coverUrl": "https://coverartarchive.org/release/x/front",
+            "score": 97
+          },
+          {
+            "id": "mbid-odd",
+            "title": "Has a field nobody declared",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 50,
+            "disambiguation": "live at Hiram Bithorn"
+          }
+        ]
+      },
+      "expect": {
+        "file": {
+          "k": {
+            "at": {
+              "__at": 0
+            },
+            "suggestions": [
+              {
+                "id": "mbid-full",
+                "title": "La Santa",
+                "artist": "Bad Bunny",
+                "album": "YHLQMDLG",
+                "year": "2020",
+                "coverUrl": "https://coverartarchive.org/release/x/front",
+                "score": 97
+              },
+              {
+                "id": "mbid-odd",
+                "title": "Has a field nobody declared",
+                "artist": null,
+                "album": null,
+                "year": null,
+                "coverUrl": null,
+                "score": 50,
+                "disambiguation": "live at Hiram Bithorn"
+              }
+            ]
+          }
+        }
+      },
+      "atTolerance": true
+    },
+    {
       "id": "cacheEvictsByFileOrder",
       "name": "eviction follows the file's key order, NOT the timestamp",
       "comment": [
@@ -358,6 +494,52 @@
         "absentKeys": ["k0"],
         "presentKeys": ["k1", "k499", "fresh"],
         "keyCount": 500
+      }
+    },
+    {
+      "id": "cacheRewriteMovesToEnd",
+      "name": "re-writing an existing key moves it to the end of the order",
+      "comment": [
+        "The reason the module deletes the key before setting it. Nothing is",
+        "evicted here — the count does not change — so the only evidence is the",
+        "order itself. Found by breaking a port's shift_remove to swap_remove and",
+        "watching every other case pass: swapping pulls the last key into the hole",
+        "left by the first, so k499 would lead the file instead of k1.",
+        "",
+        "keysStart and keysEnd pin the order at both ends without listing five",
+        "hundred keys. They are what distinguishes the file's order from the",
+        "alphabetical one: sorted, the second key is k10 and the one before last",
+        "is k99. The first Rust port read the file through serde_json's own",
+        "object, which is sorted, and passed every case here without them."
+      ],
+      "seed": {
+        "lookup-cache.json": {
+          "__fill": {
+            "shape": "entry",
+            "count": 500,
+            "prefix": "k",
+            "atOffsetMs": -1000,
+            "atStepMs": -1000
+          }
+        }
+      },
+      "ask": "writeCached",
+      "args": {
+        "key": "k0",
+        "suggestions": [
+          {
+            "id": "mbid-again",
+            "title": "Looked up again"
+          }
+        ]
+      },
+      "expect": {
+        "firstKey": "k1",
+        "lastKey": "k0",
+        "keyCount": 500,
+        "presentKeys": ["k0", "k1", "k499"],
+        "keysStart": ["k1", "k2", "k3"],
+        "keysEnd": ["k498", "k499", "k0"]
       }
     },
     {

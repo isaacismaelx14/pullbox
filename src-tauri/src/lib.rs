@@ -11,12 +11,14 @@ pub mod compress_presets;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;
+pub mod paths;
 pub mod preferences;
 pub mod tool_sources;
 pub mod tools;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;
+pub mod version_pairs;
 pub mod youtube_versions;
 pub mod zip;
 

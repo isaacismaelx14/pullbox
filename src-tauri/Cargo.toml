@@ -19,6 +19,9 @@ tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 anyhow = "1.0"
+# A map whose insertion order is part of the data: lookup-cache evicts by it.
+# Already in the lock; the serde feature only turns on impls.
+indexmap = { version = "2", features = ["serde"] }
 # Raw inflate for the zip reader. Already in the lock by way of tauri.
 flate2 = "1.1"
 axum = { version = "0.8", default-features = false, features = [

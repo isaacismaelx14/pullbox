@@ -114,10 +114,35 @@ for (const scenario of cases.scenarios) {
       assert.deepStrictEqual(got.answer, expand(want.answer, now));
     if (want.answerNotNull) assert.notStrictEqual(got.answer, null);
     if ("text" in want) assert.strictEqual(got.text, want.text);
-    if ("file" in want)
-      assert.deepStrictEqual(got.file, expand(want.file, now));
+    if ("file" in want) {
+      const expected = expand(want.file, now);
+      // A scenario that writes cannot know the timestamp the module will
+      // stamp on the row, so it asks for the shape and the clock is only
+      // checked for being recent.
+      if (scenario.atTolerance)
+        for (const [key, row] of Object.entries(got.file ?? {})) {
+          assert.ok(
+            Math.abs(row.at - expected[key].at) < 60_000,
+            `${key} was stamped ${row.at}, nowhere near ${expected[key].at}`,
+          );
+          row.at = expected[key].at;
+        }
+      assert.deepStrictEqual(got.file, expected);
+    }
     if ("keys" in want) assert.deepStrictEqual(got.keys, want.keys);
     if ("keyCount" in want) assert.strictEqual(got.keys?.length, want.keyCount);
+    if ("firstKey" in want) assert.strictEqual(got.keys?.at(0), want.firstKey);
+    if ("lastKey" in want) assert.strictEqual(got.keys?.at(-1), want.lastKey);
+    if ("keysStart" in want)
+      assert.deepStrictEqual(
+        got.keys?.slice(0, want.keysStart.length),
+        want.keysStart,
+      );
+    if ("keysEnd" in want)
+      assert.deepStrictEqual(
+        got.keys?.slice(-want.keysEnd.length),
+        want.keysEnd,
+      );
     if ("stray" in want) assert.deepStrictEqual(got.stray, want.stray);
 
     for (const key of want.presentKeys ?? [])
