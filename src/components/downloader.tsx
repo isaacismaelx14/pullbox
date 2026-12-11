@@ -37,7 +37,6 @@ import {
   type VideoQuality,
 } from "@/lib/validate";
 import { DownloadsDrawer } from "./downloads-drawer";
-import { isTerminal } from "./job-card";
 import { TorrentPreviewCard } from "./torrent-preview";
 import { Field, inputClass, Segmented } from "./ui";
 import { VersionRow } from "./version-picker";
@@ -60,6 +59,23 @@ type Meta = {
   appleNative: number[];
   /** Everything the post holds. More than one means the user has to choose. */
   items: PostItem[];
+  /** Set when the link names a list of recordings rather than one of them. */
+  playlist: PlaylistSummary | null;
+};
+
+/**
+ * A list, as far as the page needs to know it: enough to say what was pasted
+ * and how much of it there is. The item links stay on the server, which reads
+ * them back from its own probe when the downloads start.
+ */
+type PlaylistSummary = {
+  title: string;
+  /**
+   * What the source says the whole list holds. It can exceed `items.length`,
+   * because one probe only reads so far into a channel.
+   */
+  count: number;
+  items: { title: string; duration: number | null }[];
 };
 
 /**
@@ -287,7 +303,13 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
   const [torrentPending, setTorrentPending] = useState(false);
   const [dragging, setDragging] = useState(false);
 
-  const streams = useRef(new Map<string, EventSource>());
+  /**
+   * One stream for the whole queue. It used to be one per download, which was
+   * fine while a press meant a single file and broke the moment a list meant
+   * several hundred: a browser holds six connections to an origin, so the rest
+   * of the queue and the page's own requests would queue up behind them.
+   */
+  const stream = useRef<EventSource | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   /**
@@ -309,10 +331,8 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
     setDraft((current) => ({ ...current, ...changes }));
   }, []);
 
-  /** The server already deleted it, so this just drops the row and its stream. */
+  /** The server already deleted it, so this just drops the row. */
   const removeJob = useCallback((id: string) => {
-    streams.current.get(id)?.close();
-    streams.current.delete(id);
     setJobs((current) => current.filter((job) => job.id !== id));
   }, []);
 
@@ -326,28 +346,6 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
     });
   }, []);
 
-  const watch = useCallback(
-    (id: string) => {
-      if (streams.current.has(id)) return;
-      const source = new EventSource(`/api/jobs/${id}/events`);
-      streams.current.set(id, source);
-
-      source.onmessage = (event) => {
-        const job = JSON.parse(event.data) as JobView;
-        upsertJob(job);
-        if (isTerminal(job)) {
-          source.close();
-          streams.current.delete(id);
-        }
-      };
-      source.onerror = () => {
-        source.close();
-        streams.current.delete(id);
-      };
-    },
-    [upsertJob],
-  );
-
   /**
    * The server's list is the truth: it holds work this window never started,
    * and the edits other tools made. `no-store` because the webview will
@@ -359,13 +357,9 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
       .then((data: { jobs?: JobView[] }) => {
         if (!data.jobs) return;
         setJobs(data.jobs);
-        // `watch` already ignores an id it is streaming, so re-arming is free.
-        for (const job of data.jobs) {
-          if (!isTerminal(job)) watch(job.id);
-        }
       })
       .catch(() => {});
-  }, [watch]);
+  }, []);
 
   // Restore the queue after a reload so long downloads are not lost.
   useEffect(() => {
@@ -374,13 +368,26 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
 
   useRefreshOnFocus(syncJobs);
 
+  /**
+   * Opened once and left open. The stream sends the current state of every job
+   * on connect, so there is nothing to re-arm after a reload, and its errors
+   * are deliberately not handled: an EventSource reconnects by itself, which
+   * is exactly what a connection meant to outlive a restarted dev server
+   * should do.
+   */
   useEffect(() => {
-    const open = streams.current;
-    return () => {
-      for (const source of open.values()) source.close();
-      open.clear();
+    const source = new EventSource("/api/jobs/events");
+    stream.current = source;
+
+    source.onmessage = (event) => {
+      upsertJob(JSON.parse(event.data) as JobView);
     };
-  }, []);
+
+    return () => {
+      source.close();
+      stream.current = null;
+    };
+  }, [upsertJob]);
 
   /**
    * One field, three outcomes. A magnet and a YouTube link arrive the same
@@ -407,6 +414,16 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
    */
   const items = meta?.items ?? [];
   const multiItem = items.length > 1;
+
+  /**
+   * A list is not a download, it is a number of them. Nothing about it is
+   * assumed: the count is shown and the press is what turns it into jobs,
+   * because queueing a few hundred files is not something to discover
+   * afterwards.
+   */
+  const playlist = meta?.playlist ?? null;
+  // How many will actually be queued, which is not always the whole list.
+  const queueCount = playlist?.items.length ?? 0;
   const chosenNums = multiItem ? draft.itemNums : [];
   const allChosen = multiItem && chosenNums.length === items.length;
 
@@ -488,7 +505,9 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
    * `meta` is already the probe for the link in the field, so this cannot be
    * asked about an older one.
    */
-  const counterpartUrl = meta?.source === "youtube" ? normalizedUrl : null;
+  // A list has no second upload to offer: the question is about one recording.
+  const counterpartUrl =
+    meta?.source === "youtube" && meta.playlist === null ? normalizedUrl : null;
 
   /**
    * The second lookup, deliberately on its own: it costs a search plus a probe
@@ -742,15 +761,19 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
     const quality: Quality =
       draft.mode === "video" ? videoQuality : draft.audioFormat;
 
-    const payload = {
-      url: parsed.url,
-      quality,
-      itemNums: multiItem ? chosenNums : undefined,
-      clipStart: draft.clipOn ? draft.clipStart : undefined,
-      clipEnd: draft.clipOn ? draft.clipEnd : undefined,
-      title: meta?.title ?? "Untitled",
-      thumbnail: meta?.thumbnail ?? null,
-    };
+    // A list sends the link and the format, nothing else. The titles and the
+    // artwork belong to the items, and the server reads those from the probe.
+    const payload = playlist
+      ? { url: parsed.url, quality, playlist: true }
+      : {
+          url: parsed.url,
+          quality,
+          itemNums: multiItem ? chosenNums : undefined,
+          clipStart: draft.clipOn ? draft.clipStart : undefined,
+          clipEnd: draft.clipOn ? draft.clipEnd : undefined,
+          title: meta?.title ?? "Untitled",
+          thumbnail: meta?.thumbnail ?? null,
+        };
 
     // Clear straight away so the field is ready for the next link, and put the
     // link back only if the request never made it to the queue.
@@ -773,8 +796,12 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
       if (!res.ok)
         throw new Error(data.error ?? "Could not start the download.");
 
-      upsertJob(data.job as JobView);
-      watch((data.job as JobView).id);
+      // One job or a few hundred: the open stream reports all of them from
+      // here, so this only has to put them on screen without waiting for it.
+      const started: JobView[] = Array.isArray(data.jobs)
+        ? (data.jobs as JobView[])
+        : [data.job as JobView];
+      for (const job of started) upsertJob(job);
       // Hiding a download the user just started would be the wrong kind of tidy.
       setHistoryOpen(true);
     } catch (err) {
@@ -1195,6 +1222,63 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
           ) : null}
         </AnimatePresence>
 
+        {/* What a list is going to cost, said before the press rather than
+          discovered in the downloads folder. The titles are there so it is
+          recognisably the right list, and the count is the whole point. */}
+        <AnimatePresence initial={false}>
+          {playlist ? (
+            <motion.div
+              key="playlist"
+              initial={reduce ? false : { opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3.5"
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-[13px] font-medium text-ink">
+                  This is a list, not one video
+                </p>
+                <span className="shrink-0 font-mono text-[12.5px] text-muted">
+                  {queueCount === playlist.count
+                    ? `${playlist.count} items`
+                    : `${queueCount} of ${playlist.count}`}
+                </span>
+              </div>
+
+              <p className="text-[12.5px] leading-snug text-muted">
+                {queueCount === 1
+                  ? "One download will be queued."
+                  : `${queueCount} downloads will be queued, two at a time, each its own file.`}
+                {queueCount < playlist.count
+                  ? ` The list holds ${playlist.count}; this reads the first ${queueCount}.`
+                  : ""}
+              </p>
+
+              <ul className="max-h-44 overflow-y-auto rounded-[8px] border border-line bg-canvas/40 px-2.5 py-1.5">
+                {playlist.items.map((item, index) => (
+                  <li
+                    key={`${index}-${item.title}`}
+                    className="flex gap-2.5 border-b border-line/60 py-1.5 text-[12.5px] leading-snug last:border-b-0"
+                  >
+                    <span className="w-7 shrink-0 text-right font-mono text-muted">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-ink">
+                      {item.title}
+                    </span>
+                    {item.duration !== null ? (
+                      <span className="shrink-0 font-mono text-muted">
+                        {formatDuration(item.duration)}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
         {/* A carousel cannot be downloaded whole, so the post is laid out and the
           choice stays with the user. Nothing is preselected on purpose. */}
         <AnimatePresence initial={false}>
@@ -1352,7 +1436,9 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
                 </div>
               ) : null}
 
-              {!multiItem ? (
+              {/* A single range cannot mean anything across a list: the same
+                two timecodes would be cut out of every item in it. */}
+              {!multiItem && playlist === null ? (
                 <div className="flex flex-col gap-3">
                   <button
                     type="button"
@@ -1457,7 +1543,12 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
                 ) : (
                   <DownloadSimpleIcon size={18} weight="bold" />
                 )}
-                Download
+                {/* The number is on the button because the button is what
+                  commits to it. "Download" over a list of four hundred says
+                  nothing about what is about to happen. */}
+                {playlist && queueCount > 1
+                  ? `Download all ${queueCount}`
+                  : "Download"}
               </button>
             </motion.div>
           ) : null}

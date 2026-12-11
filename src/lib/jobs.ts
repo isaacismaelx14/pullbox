@@ -130,7 +130,8 @@ type Listener = (job: JobView) => void;
 
 type Registry = {
   jobs: Map<string, Job>;
-  listeners: Map<string, Set<Listener>>;
+  /** Everyone being told about every job. There is no per-job subscription. */
+  watchers: Set<Listener>;
   running: number;
   queue: string[];
   ready: Promise<void> | null;
@@ -142,12 +143,17 @@ const registry: Registry = ((
   globalThis as typeof globalThis & { __pullbox?: Registry }
 ).__pullbox ??= {
   jobs: new Map(),
-  listeners: new Map(),
+  watchers: new Set(),
   running: 0,
   queue: [],
   ready: null,
   saveTimer: null,
 });
+
+// The registry outlives a hot reload, so a field this build added has to be
+// filled in rather than assumed: the object already in globalThis was built by
+// the previous one and knows nothing about it.
+registry.watchers ??= new Set();
 
 export function toView(job: Job): JobView {
   const { filePath: _filePath, ...view } = job;
@@ -166,10 +172,11 @@ export function listJobs(): JobView[] {
 }
 
 function emit(job: Job) {
-  const listeners = registry.listeners.get(job.id);
-  if (!listeners) return;
+  if (registry.watchers.size === 0) return;
   const view = toView(job);
-  for (const listener of listeners) {
+  // Copied first: a watcher that unsubscribes on the news it has just been
+  // given would otherwise be edited out of the set being walked.
+  for (const listener of [...registry.watchers]) {
     try {
       listener(view);
     } catch {
@@ -178,16 +185,19 @@ function emit(job: Job) {
   }
 }
 
-export function subscribe(id: string, listener: Listener): () => void {
-  let set = registry.listeners.get(id);
-  if (!set) {
-    set = new Set();
-    registry.listeners.set(id, set);
-  }
-  set.add(listener);
+/**
+ * Every change to every job, over one subscription.
+ *
+ * This used to be a subscription per job, and a stream per job with it. That
+ * stops being a design the moment a list is queued: a browser holds only a
+ * handful of connections to one origin — six, over the plain HTTP this app
+ * serves — so the first few streams would carry the news while the rest, and
+ * every ordinary request the page makes, waited in line behind them.
+ */
+export function subscribeAll(listener: Listener): () => void {
+  registry.watchers.add(listener);
   return () => {
-    set.delete(listener);
-    if (set.size === 0) registry.listeners.delete(id);
+    registry.watchers.delete(listener);
   };
 }
 
@@ -543,11 +553,32 @@ function numberOrNull(raw: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/** Runs yt-dlp in metadata-only mode. Never writes to disk. */
-export async function probe(
-  url: string,
-  source: Source | null,
-): Promise<{
+/** One recording named by a list, before anything has been asked about it. */
+export type PlaylistItem = {
+  url: string;
+  title: string;
+  duration: number | null;
+  thumbnail: string | null;
+};
+
+export type Playlist = {
+  title: string;
+  /**
+   * What the source says the whole list holds. It can exceed `items.length`,
+   * because a channel is a list too and some of them run to five figures.
+   */
+  count: number;
+  items: PlaylistItem[];
+};
+
+/**
+ * How far into a list one probe will read. A channel's uploads are a playlist
+ * like any other, so without a bound this would enumerate everything a person
+ * ever posted to answer a question about the first screenful.
+ */
+const MAX_PLAYLIST_ITEMS = 500;
+
+export type ProbeResult = {
   title: string;
   thumbnail: string | null;
   duration: number | null;
@@ -560,29 +591,68 @@ export async function probe(
   music: MusicTags | null;
   /** YouTube's own category, so music-only work can skip everything else. */
   isMusic: boolean;
-}> {
+  /**
+   * Set when the link names a list rather than a recording. Nothing downloads
+   * a list: the caller turns it into one job per item, or declines.
+   */
+  playlist: Playlist | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Runs yt-dlp in metadata-only mode. Never writes to disk. */
+async function probeJson(
+  url: string,
+  extra: string[],
+): Promise<Record<string, unknown>> {
   const raw = await run(
     YTDLP_BIN,
-    ["-J", "--no-playlist", "--no-warnings", ...authArgs(), "--", url],
+    ["-J", "--no-playlist", "--no-warnings", ...extra, ...authArgs(), "--", url],
     30_000,
   );
 
-  let data: Record<string, unknown>;
   try {
-    data = JSON.parse(raw) as Record<string, unknown>;
+    const data = JSON.parse(raw) as unknown;
+    if (!isRecord(data)) throw new Error("not an object");
+    return data;
   } catch {
     throw new Error("Could not read that link.");
   }
+}
 
-  const entries = data.entries;
-  const item =
-    Array.isArray(entries) && entries.length > 0
-      ? (entries[0] as Record<string, unknown>)
-      : data;
+/**
+ * The smallest thumbnail on offer, because a list of five hundred of these is
+ * a wall of postage stamps and the biggest file would be wasted on it.
+ */
+function smallestThumbnail(raw: unknown): string | null {
+  if (!Array.isArray(raw)) return null;
 
+  let best: { url: string; area: number } | null = null;
+  for (const entry of raw) {
+    if (!isRecord(entry) || typeof entry.url !== "string") continue;
+    const width = typeof entry.width === "number" ? entry.width : 0;
+    const height = typeof entry.height === "number" ? entry.height : 0;
+    const area = width * height;
+    // An unsized thumbnail is better than none, so it only loses to a sized one.
+    if (!best || (area > 0 && (best.area === 0 || area < best.area))) {
+      best = { url: entry.url, area };
+    }
+  }
+  return best?.url ?? null;
+}
+
+function describeItem(
+  item: Record<string, unknown>,
+  source: Source | null,
+): Omit<ProbeResult, "playlist"> {
   return {
     title: typeof item.title === "string" ? item.title : "Untitled",
-    thumbnail: typeof item.thumbnail === "string" ? item.thumbnail : null,
+    thumbnail:
+      typeof item.thumbnail === "string"
+        ? item.thumbnail
+        : smallestThumbnail(item.thumbnails),
     duration: typeof item.duration === "number" ? item.duration : null,
     uploader:
       typeof item.uploader === "string"
@@ -599,6 +669,74 @@ export async function probe(
         (name) => typeof name === "string" && name.toLowerCase() === "music",
       ),
     ...videoHeights(item.formats, prefersH264(source)),
+  };
+}
+
+/**
+ * Reads a link without downloading anything, and says plainly whether it names
+ * one recording or a list of them.
+ *
+ * `--flat-playlist` is what makes the question cheap. It costs a single video
+ * nothing — yt-dlp still answers with the full format ladder — while a list
+ * comes back as titles and ids instead of several hundred extractions. The
+ * total it reports is the list's real length even when `--playlist-end` cut
+ * the reading short.
+ *
+ * A container holding exactly one entry is not a list in any sense a person
+ * would recognise: several sources wrap a lone video that way. That one is
+ * read again without the flattening, so its formats are the real ones.
+ */
+export async function probe(
+  url: string,
+  source: Source | null,
+): Promise<ProbeResult> {
+  const data = await probeJson(url, [
+    "--flat-playlist",
+    "--playlist-end",
+    String(MAX_PLAYLIST_ITEMS),
+  ]);
+
+  const entries = Array.isArray(data.entries)
+    ? data.entries.filter(isRecord)
+    : null;
+
+  if (!entries || entries.length === 0) {
+    return { ...describeItem(data, source), playlist: null };
+  }
+
+  if (entries.length === 1) {
+    const only = entries[0];
+    const inner = typeof only.url === "string" ? only.url : null;
+    const full = inner ? await probeJson(inner, []) : only;
+    return { ...describeItem(full, source), playlist: null };
+  }
+
+  const items: PlaylistItem[] = [];
+  for (const entry of entries) {
+    if (typeof entry.url !== "string") continue;
+    items.push({
+      url: entry.url,
+      title: typeof entry.title === "string" ? entry.title : "Untitled",
+      duration: typeof entry.duration === "number" ? entry.duration : null,
+      thumbnail:
+        typeof entry.thumbnail === "string"
+          ? entry.thumbnail
+          : smallestThumbnail(entry.thumbnails),
+    });
+  }
+
+  const count =
+    typeof data.playlist_count === "number" && data.playlist_count > 0
+      ? data.playlist_count
+      : items.length;
+
+  return {
+    ...describeItem(data, source),
+    playlist: {
+      title: typeof data.title === "string" ? data.title : "Untitled list",
+      count,
+      items,
+    },
   };
 }
 
@@ -773,7 +911,6 @@ export async function deleteJob(id: string): Promise<boolean> {
   if (job.status === "downloading" || job.status === "processing") return false;
 
   registry.jobs.delete(id);
-  registry.listeners.delete(id);
   registry.queue = registry.queue.filter((queued) => queued !== id);
   await fs.rm(jobDir(id), { recursive: true, force: true }).catch(() => {});
   await persist();
@@ -1070,7 +1207,6 @@ async function sweepOldJobs() {
     if (job.createdAt > cutoff) continue;
     if (job.status === "downloading" || job.status === "processing") continue;
     registry.jobs.delete(id);
-    registry.listeners.delete(id);
     changed = true;
     await fs.rm(jobDir(id), { recursive: true, force: true }).catch(() => {});
   }
