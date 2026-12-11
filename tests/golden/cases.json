@@ -7,45 +7,137 @@
     "records what the code answers today.",
     "",
     "Two argument markers, because JSON cannot express them literally:",
-    "  {\"__undefined\": true}            -> undefined in TS, None in Rust",
-    "  {\"__repeat\": {\"s\":\"a\",\"n\":10}}  -> \"a\" repeated 10 times"
+    "  {\"__repeat\": {\"s\":\"a\",\"n\":10}}  -> \"a\" repeated 10 times",
+    "",
+    "One marker appears in the OUTPUT instead, written by the generator:",
+    "  {\"__regex\": \"src\", \"__flags\": \"i\"}  -> a RegExp, which would",
+    "  otherwise stringify to {} and leave the golden silent about a pattern",
+    "  the port has to reproduce."
   ],
   "modules": {
     "validate": {
       "source": "src/lib/validate.ts",
       "cases": [
-        { "fn": "isAudioFormat", "args": ["mp3"] },
-        { "fn": "isAudioFormat", "args": ["wav"] },
-        { "fn": "isAudioFormat", "args": ["source"] },
-        { "fn": "isAudioFormat", "args": ["best"] },
-        { "fn": "isAudioFormat", "args": ["h720"] },
-
-        { "fn": "parseHeight", "args": ["h720"] },
-        { "fn": "parseHeight", "args": ["h1080"] },
-        { "fn": "parseHeight", "args": ["h2160"] },
-        { "fn": "parseHeight", "args": ["720"] },
-        { "fn": "parseHeight", "args": ["h"] },
-        { "fn": "parseHeight", "args": ["h0"] },
-        { "fn": "parseHeight", "args": ["h-1"] },
-        { "fn": "parseHeight", "args": ["h720.5"] },
-        { "fn": "parseHeight", "args": ["hABC"] },
-        { "fn": "parseHeight", "args": [""] },
-        { "fn": "parseHeight", "args": ["best"] },
-
-        { "fn": "heightLabel", "args": [144] },
-        { "fn": "heightLabel", "args": [480] },
-        { "fn": "heightLabel", "args": [720] },
-        { "fn": "heightLabel", "args": [1080] },
-        { "fn": "heightLabel", "args": [1440] },
-        { "fn": "heightLabel", "args": [2160] },
-        { "fn": "heightLabel", "args": [4320] },
-        { "fn": "heightLabel", "args": [0] },
-
-        { "fn": "classifyPaste", "args": [""] },
-        { "fn": "classifyPaste", "args": ["   "] },
-        { "fn": "classifyPaste", "args": [null] },
-        { "fn": "classifyPaste", "args": [{ "__undefined": true }] },
-        { "fn": "classifyPaste", "args": [42] },
+        {
+          "fn": "isAudioFormat",
+          "args": ["mp3"]
+        },
+        {
+          "fn": "isAudioFormat",
+          "args": ["wav"]
+        },
+        {
+          "fn": "isAudioFormat",
+          "args": ["source"]
+        },
+        {
+          "fn": "isAudioFormat",
+          "args": ["best"]
+        },
+        {
+          "fn": "isAudioFormat",
+          "args": ["h720"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h720"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h1080"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h2160"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["720"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h0"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h-1"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["h720.5"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["hABC"]
+        },
+        {
+          "fn": "parseHeight",
+          "args": [""]
+        },
+        {
+          "fn": "parseHeight",
+          "args": ["best"]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [144]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [480]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [720]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [1080]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [1440]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [2160]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [4320]
+        },
+        {
+          "fn": "heightLabel",
+          "args": [0]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [""]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["   "]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [null]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [42]
+        },
         {
           "fn": "classifyPaste",
           "args": [
@@ -58,17 +150,33 @@
             "magnet:?xt=urn:btmh:1220caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9"
           ]
         },
-        { "fn": "classifyPaste", "args": ["MAGNET:?XT=URN:BTIH:ABC123"] },
-        { "fn": "classifyPaste", "args": ["magnet:?dn=no-hash-here"] },
         {
           "fn": "classifyPaste",
-          "args": [{ "__repeat": { "s": "a", "n": 4097 } }]
+          "args": ["MAGNET:?XT=URN:BTIH:ABC123"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["magnet:?dn=no-hash-here"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [
+            {
+              "__repeat": {
+                "s": "a",
+                "n": 4097
+              }
+            }
+          ]
         },
         {
           "fn": "classifyPaste",
           "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
         },
-        { "fn": "classifyPaste", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://youtu.be/dQw4w9WgXcQ"]
+        },
         {
           "fn": "classifyPaste",
           "args": ["https://music.youtube.com/watch?v=dQw4w9WgXcQ"]
@@ -93,133 +201,458 @@
           "fn": "classifyPaste",
           "args": ["https://twitter.com/user/status/123456789"]
         },
-        { "fn": "classifyPaste", "args": ["https://example.com/video"] },
-        { "fn": "classifyPaste", "args": ["not a url at all"] },
-        { "fn": "classifyPaste", "args": ["ftp://example.com/file"] },
-        { "fn": "classifyPaste", "args": ["  https://youtu.be/dQw4w9WgXcQ  "] },
-
-        { "fn": "parseSourceUrl", "args": [""] },
-        { "fn": "parseSourceUrl", "args": [null] },
-        { "fn": "parseSourceUrl", "args": [{ "__undefined": true }] },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://example.com/video"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["not a url at all"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["ftp://example.com/file"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["  https://youtu.be/dQw4w9WgXcQ  "]
+        },
         {
           "fn": "parseSourceUrl",
-          "args": [{ "__repeat": { "s": "a", "n": 2049 } }]
+          "args": [""]
+        },
+        {
+          "fn": "parseSourceUrl",
+          "args": [null]
+        },
+        {
+          "fn": "parseSourceUrl",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "parseSourceUrl",
+          "args": [
+            {
+              "__repeat": {
+                "s": "a",
+                "n": 2049
+              }
+            }
+          ]
         },
         {
           "fn": "parseSourceUrl",
           "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
         },
-        { "fn": "parseSourceUrl", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "parseSourceUrl",
+          "args": ["https://youtu.be/dQw4w9WgXcQ"]
+        },
         {
           "fn": "parseSourceUrl",
           "args": ["https://www.instagram.com/p/Cabcdefg/"]
         },
-        { "fn": "parseSourceUrl", "args": ["https://example.com/video"] },
-        { "fn": "parseSourceUrl", "args": ["magnet:?xt=urn:btih:abc"] },
-
-        { "fn": "maskTimecode", "args": [""] },
-        { "fn": "maskTimecode", "args": ["1"] },
-        { "fn": "maskTimecode", "args": ["12"] },
-        { "fn": "maskTimecode", "args": ["123"] },
-        { "fn": "maskTimecode", "args": ["1234"] },
-        { "fn": "maskTimecode", "args": ["12345"] },
-        { "fn": "maskTimecode", "args": ["123456"] },
-        { "fn": "maskTimecode", "args": ["abc"] },
-        { "fn": "maskTimecode", "args": ["1:2"] },
-        { "fn": "maskTimecode", "args": ["1a2b3"] },
-
-        { "fn": "parseTimecode", "args": ["0:00"] },
-        { "fn": "parseTimecode", "args": ["1:30"] },
-        { "fn": "parseTimecode", "args": ["59:59"] },
-        { "fn": "parseTimecode", "args": ["1:60"] },
-        { "fn": "parseTimecode", "args": ["60:00"] },
-        { "fn": "parseTimecode", "args": ["1:2:3"] },
-        { "fn": "parseTimecode", "args": ["90"] },
-        { "fn": "parseTimecode", "args": [""] },
-        { "fn": "parseTimecode", "args": [null] },
-        { "fn": "parseTimecode", "args": [{ "__undefined": true }] },
-        { "fn": "parseTimecode", "args": [42] },
-        { "fn": "parseTimecode", "args": ["abc"] },
-
-        { "fn": "isQuality", "args": ["mp3"] },
-        { "fn": "isQuality", "args": ["wav"] },
-        { "fn": "isQuality", "args": ["source"] },
-        { "fn": "isQuality", "args": ["best"] },
-        { "fn": "isQuality", "args": ["h720"] },
-        { "fn": "isQuality", "args": ["h"] },
-        { "fn": "isQuality", "args": ["nope"] },
-        { "fn": "isQuality", "args": [null] },
-        { "fn": "isQuality", "args": [{ "__undefined": true }] },
-        { "fn": "isQuality", "args": [42] },
-
-        { "fn": "formatDuration", "args": [0] },
-        { "fn": "formatDuration", "args": [1] },
-        { "fn": "formatDuration", "args": [59] },
-        { "fn": "formatDuration", "args": [60] },
-        { "fn": "formatDuration", "args": [61] },
-        { "fn": "formatDuration", "args": [599] },
-        { "fn": "formatDuration", "args": [3599] },
-        { "fn": "formatDuration", "args": [3600] },
-        { "fn": "formatDuration", "args": [3661] },
-        { "fn": "formatDuration", "args": [86399] },
-        { "fn": "formatDuration", "args": [1.4] },
-        { "fn": "formatDuration", "args": [1.6] },
-        { "fn": "formatDuration", "args": [-5] },
-        { "fn": "formatDuration", "args": [null] },
-        { "fn": "formatDuration", "args": [{ "__undefined": true }] },
-
-        { "fn": "formatBytes", "args": [0] },
-        { "fn": "formatBytes", "args": [1] },
-        { "fn": "formatBytes", "args": [1023] },
-        { "fn": "formatBytes", "args": [1024] },
-        { "fn": "formatBytes", "args": [1536] },
-        { "fn": "formatBytes", "args": [1048575] },
-        { "fn": "formatBytes", "args": [1048576] },
-        { "fn": "formatBytes", "args": [1073741824] },
-        { "fn": "formatBytes", "args": [1099511627776] },
-        { "fn": "formatBytes", "args": [-1] },
-        { "fn": "formatBytes", "args": [null] },
-        { "fn": "formatBytes", "args": [{ "__undefined": true }] },
-
-        { "fn": "safeFilename", "args": ["normal name", "fallback"] },
-        { "fn": "safeFilename", "args": ["a/b:c*d?e", "fallback"] },
-        { "fn": "safeFilename", "args": ["...hidden", "fallback"] },
-        { "fn": "safeFilename", "args": ["   ", "fallback"] },
-        { "fn": "safeFilename", "args": ["", "fallback"] },
-        { "fn": "safeFilename", "args": ["a    b", "fallback"] },
+        {
+          "fn": "parseSourceUrl",
+          "args": ["https://example.com/video"]
+        },
+        {
+          "fn": "parseSourceUrl",
+          "args": ["magnet:?xt=urn:btih:abc"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": [""]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["1"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["12"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["123"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["1234"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["12345"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["123456"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["abc"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["1:2"]
+        },
+        {
+          "fn": "maskTimecode",
+          "args": ["1a2b3"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["0:00"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["1:30"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["59:59"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["1:60"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["60:00"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["1:2:3"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["90"]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": [""]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": [null]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": [42]
+        },
+        {
+          "fn": "parseTimecode",
+          "args": ["abc"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["mp3"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["wav"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["source"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["best"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["h720"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["h"]
+        },
+        {
+          "fn": "isQuality",
+          "args": ["nope"]
+        },
+        {
+          "fn": "isQuality",
+          "args": [null]
+        },
+        {
+          "fn": "isQuality",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "isQuality",
+          "args": [42]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [0]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [1]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [59]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [60]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [61]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [599]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [3599]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [3600]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [3661]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [86399]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [1.4]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [1.6]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [-5]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [null]
+        },
+        {
+          "fn": "formatDuration",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [0]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1023]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1024]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1536]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1048575]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1048576]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1073741824]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [1099511627776]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [-1]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [null]
+        },
+        {
+          "fn": "formatBytes",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
         {
           "fn": "safeFilename",
-          "args": [{ "__repeat": { "s": "x", "n": 200 } }, "fallback"]
+          "args": ["normal name", "fallback"]
         },
-        { "fn": "safeFilename", "args": ["Bad Bunny — La Santa", "fallback"] },
-
-        { "fn": "isPlayableFile", "args": ["video.mp4"] },
-        { "fn": "isPlayableFile", "args": ["video.mkv"] },
-        { "fn": "isPlayableFile", "args": ["video.webm"] },
-        { "fn": "isPlayableFile", "args": ["audio.mp3"] },
-        { "fn": "isPlayableFile", "args": ["doc.txt"] },
-        { "fn": "isPlayableFile", "args": ["noextension"] },
-        { "fn": "isPlayableFile", "args": ["VIDEO.MP4"] },
-        { "fn": "isPlayableFile", "args": [""] },
-        { "fn": "isPlayableFile", "args": [null] },
-        { "fn": "isPlayableFile", "args": [{ "__undefined": true }] },
-
-        { "fn": "isAudioFileName", "args": ["audio.mp3"] },
-        { "fn": "isAudioFileName", "args": ["audio.flac"] },
-        { "fn": "isAudioFileName", "args": ["audio.m4a"] },
-        { "fn": "isAudioFileName", "args": ["audio.wav"] },
-        { "fn": "isAudioFileName", "args": ["AUDIO.MP3"] },
-        { "fn": "isAudioFileName", "args": ["video.mp4"] },
-        { "fn": "isAudioFileName", "args": ["doc.txt"] },
-        { "fn": "isAudioFileName", "args": [""] },
-        { "fn": "isAudioFileName", "args": [null] },
-        { "fn": "isAudioFileName", "args": [{ "__undefined": true }] }
+        {
+          "fn": "safeFilename",
+          "args": ["a/b:c*d?e", "fallback"]
+        },
+        {
+          "fn": "safeFilename",
+          "args": ["...hidden", "fallback"]
+        },
+        {
+          "fn": "safeFilename",
+          "args": ["   ", "fallback"]
+        },
+        {
+          "fn": "safeFilename",
+          "args": ["", "fallback"]
+        },
+        {
+          "fn": "safeFilename",
+          "args": ["a    b", "fallback"]
+        },
+        {
+          "fn": "safeFilename",
+          "args": [
+            {
+              "__repeat": {
+                "s": "x",
+                "n": 200
+              }
+            },
+            "fallback"
+          ]
+        },
+        {
+          "fn": "safeFilename",
+          "args": ["Bad Bunny — La Santa", "fallback"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["video.mp4"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["video.mkv"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["video.webm"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["audio.mp3"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["doc.txt"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["noextension"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": ["VIDEO.MP4"]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": [""]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": [null]
+        },
+        {
+          "fn": "isPlayableFile",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["audio.mp3"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["audio.flac"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["audio.m4a"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["audio.wav"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["AUDIO.MP3"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["video.mp4"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": ["doc.txt"]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": [""]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": [null]
+        },
+        {
+          "fn": "isAudioFileName",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        }
       ]
     },
     "track-name": {
       "source": "src/lib/track-name.ts",
       "cases": [
-        { "fn": "parseTrackName", "args": ["Bad Bunny - La Santa", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny - La Santa", null]
+        },
         {
           "fn": "parseTrackName",
           "args": ["Bad Bunny - La Santa (Official Video)", null]
@@ -232,16 +665,34 @@
           "fn": "parseTrackName",
           "args": ["Bad Bunny - La Santa [Official Music Video]", null]
         },
-        { "fn": "parseTrackName", "args": ["La Santa (Audio)", null] },
-        { "fn": "parseTrackName", "args": ["La Santa (Letra)", null] },
-        { "fn": "parseTrackName", "args": ["La Santa (Lyrics Video)", null] },
-        { "fn": "parseTrackName", "args": ["La Santa (Remix)", null] },
-        { "fn": "parseTrackName", "args": ["La Santa (En Vivo)", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (Audio)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (Letra)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (Lyrics Video)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (Remix)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (En Vivo)", null]
+        },
         {
           "fn": "parseTrackName",
           "args": ["La Santa (feat. Daddy Yankee)", null]
         },
-        { "fn": "parseTrackName", "args": ["La Santa ft. Daddy Yankee", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa ft. Daddy Yankee", null]
+        },
         {
           "fn": "parseTrackName",
           "args": ["La Santa feat. Daddy Yankee & Ozuna", null]
@@ -250,15 +701,30 @@
           "fn": "parseTrackName",
           "args": ["Artist - Song | Topic Series", null]
         },
-        { "fn": "parseTrackName", "args": ["Song", "Fallback Artist"] },
+        {
+          "fn": "parseTrackName",
+          "args": ["Song", "Fallback Artist"]
+        },
         {
           "fn": "parseTrackName",
           "args": ["Bad Bunny - La Santa", "Ignored Artist"]
         },
-        { "fn": "parseTrackName", "args": ["  spaced   out  ", null] },
-        { "fn": "parseTrackName", "args": ["", null] },
-        { "fn": "parseTrackName", "args": ["", "Fallback Artist"] },
-        { "fn": "parseTrackName", "args": ["La Santa 🔥🔥", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["  spaced   out  ", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["", "Fallback Artist"]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa 🔥🔥", null]
+        },
         {
           "fn": "parseTrackName",
           "args": ["Bad Bunny x Jhay Cortez - Dakiti", null]
@@ -270,20 +736,47 @@
             null
           ]
         },
-
-        { "fn": "isPlatformCategory", "args": ["Music"] },
-        { "fn": "isPlatformCategory", "args": ["Entertainment"] },
-        { "fn": "isPlatformCategory", "args": ["People & Blogs"] },
-        { "fn": "isPlatformCategory", "args": ["Reggaeton"] },
-        { "fn": "isPlatformCategory", "args": [""] },
-        { "fn": "isPlatformCategory", "args": [null] },
-        { "fn": "isPlatformCategory", "args": [{ "__undefined": true }] }
+        {
+          "fn": "isPlatformCategory",
+          "args": ["Music"]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": ["Entertainment"]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": ["People & Blogs"]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": ["Reggaeton"]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": [""]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": [null]
+        },
+        {
+          "fn": "isPlatformCategory",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        }
       ]
     },
     "youtube-versions": {
       "source": "src/lib/youtube-versions.ts",
       "cases": [
-        { "fn": "videoIdFrom", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://youtu.be/dQw4w9WgXcQ"]
+        },
         {
           "fn": "videoIdFrom",
           "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
@@ -304,14 +797,34 @@
           "fn": "videoIdFrom",
           "args": ["https://www.youtube.com/shorts/dQw4w9WgXcQ"]
         },
-        { "fn": "videoIdFrom", "args": ["https://www.youtube.com/watch"] },
-        { "fn": "videoIdFrom", "args": ["https://youtu.be/"] },
-        { "fn": "videoIdFrom", "args": ["https://youtu.be/tooshort"] },
-        { "fn": "videoIdFrom", "args": ["https://vimeo.com/123456"] },
-        { "fn": "videoIdFrom", "args": ["not a url"] },
-        { "fn": "videoIdFrom", "args": [""] },
-
-        { "fn": "classify", "args": [null] },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://www.youtube.com/watch"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://youtu.be/"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://youtu.be/tooshort"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://vimeo.com/123456"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["not a url"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": [""]
+        },
+        {
+          "fn": "classify",
+          "args": [null]
+        },
         {
           "fn": "classify",
           "args": [
@@ -359,6 +872,502 @@
               "genre": null
             }
           ]
+        }
+      ]
+    },
+    "compress-presets": {
+      "source": "src/lib/compress-presets.ts",
+      "cases": [
+        {
+          "fn": "codecFamily",
+          "args": ["h264"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["avc1"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["libx264"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["mpeg4"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["hevc"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["h265"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["hvc1"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["vp9"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["vp09"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["av1"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["av01"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["HEVC"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["AV1"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": ["unknown"]
+        },
+        {
+          "fn": "codecFamily",
+          "args": [""]
+        },
+        {
+          "fn": "presetsFor",
+          "args": ["h264"]
+        },
+        {
+          "fn": "presetsFor",
+          "args": ["hevc"]
+        },
+        {
+          "fn": "presetsFor",
+          "args": ["av1"]
+        },
+        {
+          "fn": "presetsFor",
+          "args": ["mpeg4"]
+        },
+        {
+          "fn": "defaultPercent",
+          "args": ["h264"]
+        },
+        {
+          "fn": "defaultPercent",
+          "args": ["hevc"]
+        },
+        {
+          "fn": "defaultPercent",
+          "args": ["av1"]
+        },
+        {
+          "fn": "defaultPercent",
+          "args": ["mpeg4"]
+        },
+        {
+          "fn": "sourceCaveat",
+          "args": ["h264"]
+        },
+        {
+          "fn": "sourceCaveat",
+          "args": ["hevc"]
+        },
+        {
+          "fn": "sourceCaveat",
+          "args": ["av1"]
+        },
+        {
+          "fn": "sourceCaveat",
+          "args": ["mpeg4"]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [2160]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [1440]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [1080]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [720]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [480]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [360]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [1081]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [0]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [null]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": ["1080"]
+        },
+        {
+          "fn": "isHeightCap",
+          "args": [1080.0]
+        },
+        {
+          "fn": "isPercent",
+          "args": [10]
+        },
+        {
+          "fn": "isPercent",
+          "args": [55]
+        },
+        {
+          "fn": "isPercent",
+          "args": [100]
+        },
+        {
+          "fn": "isPercent",
+          "args": [9]
+        },
+        {
+          "fn": "isPercent",
+          "args": [101]
+        },
+        {
+          "fn": "isPercent",
+          "args": [0]
+        },
+        {
+          "fn": "isPercent",
+          "args": [-1]
+        },
+        {
+          "fn": "isPercent",
+          "args": [10.5]
+        },
+        {
+          "fn": "isPercent",
+          "args": [null]
+        },
+        {
+          "fn": "isPercent",
+          "args": [
+            {
+              "__undefined": true
+            }
+          ]
+        },
+        {
+          "fn": "isPercent",
+          "args": ["50"]
+        },
+        {
+          "fn": "isPercent",
+          "args": [true]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            100,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            10,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": null,
+              "audioBitrate": null
+            },
+            60,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 0,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": -1,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            120
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            0
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 5000000,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            -5
+          ]
+        },
+        {
+          "fn": "estimateBytes",
+          "args": [
+            {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 120,
+              "bitrate": 1,
+              "sizeBytes": 78000000,
+              "audioCodec": "aac",
+              "audioBitrate": 128000
+            },
+            60,
+            1
+          ]
+        }
+      ]
+    },
+    "lyrics": {
+      "source": "src/lib/lyrics.ts",
+      "cases": [
+        {
+          "fn": "parseLrc",
+          "args": [""]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12.50]Hello"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12]Hello"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12.5]Hello"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12.500]Hello"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12:50]Hello"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[01:00.00]One minute"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[100:00.00]Long player"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:10.00][00:20.00]Chorus"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:30.00]"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["Just text with no stamp"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[ar:Bad Bunny]"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:05.00]a]b"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:20.00]Second\n[00:10.00]First"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:10.00]First\r\n[00:20.00]Second"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["Hello world this is quite a lot of text [00:30.00]"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:10.00]Same\n[00:10.00]Time"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:12.50]   padded   "]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[00:99.00]Bad minutes field"]
+        },
+        {
+          "fn": "parseLrc",
+          "args": ["[0:05.00]Short minutes"]
+        }
+      ]
+    },
+    "tool-sources": {
+      "source": "src/lib/tool-sources.ts",
+      "cases": [
+        {
+          "fn": "downloadsFor",
+          "args": ["darwin-arm64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["darwin-x64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["linux-arm64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["linux-x64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["win32-x64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["win32-arm64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["freebsd-x64"]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": [""]
+        },
+        {
+          "fn": "downloadsFor",
+          "args": ["DARWIN-ARM64"]
         }
       ]
     }

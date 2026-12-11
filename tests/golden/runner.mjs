@@ -31,6 +31,24 @@ export function decodeArg(value) {
   return value;
 }
 
+/**
+ * A RegExp stringifies to `{}`, which would leave a golden claiming nothing
+ * about a pattern the port has to reproduce. Carrying its source instead keeps
+ * the hole from being silent: a Rust port compares against this string.
+ */
+export function normalize(value) {
+  if (value instanceof RegExp) {
+    return { __regex: value.source, __flags: value.flags };
+  }
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, normalize(inner)]),
+    );
+  }
+  return value;
+}
+
 /** Runs every case of one module against the live TypeScript. */
 export async function runModule(moduleName, spec) {
   const mod = await import(path.join(repoRoot, spec.source));
@@ -46,7 +64,7 @@ export async function runModule(moduleName, spec) {
     const args = testCase.args.map(decodeArg);
     let out;
     try {
-      out = { ok: fn(...args) ?? null };
+      out = { ok: normalize(fn(...args) ?? null) };
     } catch (error) {
       // A throw is behavior too: pinning it means the port has to throw here
       // as well, instead of quietly returning something.
