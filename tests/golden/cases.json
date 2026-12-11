@@ -1370,6 +1370,298 @@
           "args": ["DARWIN-ARM64"]
         }
       ]
+    },
+    "preferences": {
+      "source": "src/lib/preferences.ts",
+      "cases": [
+        {
+          "fn": "isFocus",
+          "args": ["music"]
+        },
+        {
+          "fn": "isFocus",
+          "args": ["video"]
+        },
+        {
+          "fn": "isFocus",
+          "args": ["everything"]
+        },
+        {
+          "fn": "isFocus",
+          "args": ["Music"]
+        },
+        {
+          "fn": "isFocus",
+          "args": ["EVERYTHING"]
+        },
+        {
+          "fn": "isFocus",
+          "args": ["audio"]
+        },
+        {
+          "fn": "isFocus",
+          "args": [""]
+        },
+        {
+          "fn": "isFocus",
+          "args": [" music "]
+        },
+        {
+          "fn": "isFocus",
+          "args": [null]
+        },
+        {
+          "fn": "isFocus",
+          "args": [42]
+        },
+        {
+          "fn": "isFocus",
+          "args": [true]
+        },
+        {
+          "fn": "isFocus",
+          "args": [[]]
+        },
+        {
+          "fn": "isFocus",
+          "args": [
+            {
+              "focus": "music"
+            }
+          ]
+        }
+      ]
+    },
+    "lookup-cache": {
+      "source": "src/lib/lookup-cache.ts",
+      "cases": [
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "La Santa",
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Café",
+              "artist": "Beyoncé"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "ÄÖÜ",
+              "artist": "Mötley Crüe"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "İstanbul",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Straße",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Σίσυφος",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "日本語",
+              "artist": "坂本龍一"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Привет",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "パンダ",
+              "artist": "ハウスルール"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "ガガ",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "ばびぶ",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Track 2",
+              "artist": "Artist 1"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "Hello, World!!",
+              "artist": "A.B.C."
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "a—b",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "  spaced   out  ",
+              "artist": null
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "La Santa"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "La Santa",
+              "artist": ""
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "La Santa",
+              "artist": "!!!"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": null,
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "",
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "   ",
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": "!!!",
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [
+            {
+              "track": 42,
+              "artist": "Bad Bunny"
+            }
+          ]
+        },
+        {
+          "fn": "cacheKey",
+          "args": [{}]
+        }
+      ],
+      "$comment": [
+        "The Japanese cases are the ones that force \\p{Diacritic} rather than the",
+        "U+0300..036F range track-name uses: NFD splits a voiced kana into a base",
+        "plus U+3099, which is a diacritic but sits outside that range, so the",
+        "narrow class leaves it to be turned into a space and 'パンダ' keys as",
+        "'ハ ンタ' instead of 'ハンタ'. Found by breaking the class and watching",
+        "nothing fail."
+      ]
     }
   }
 }

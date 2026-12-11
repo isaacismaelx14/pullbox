@@ -1,0 +1,99 @@
+{
+  "module": "preferences",
+  "source": "src/lib/preferences.ts",
+  "cases": [
+    {
+      "fn": "isFocus",
+      "args": [
+        "music"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        "video"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        "everything"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        "Music"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        "EVERYTHING"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        "audio"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        ""
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        " music "
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        42
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        true
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        []
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isFocus",
+      "args": [
+        {
+          "focus": "music"
+        }
+      ],
+      "ok": false
+    }
+  ]
+}

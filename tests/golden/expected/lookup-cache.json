@@ -1,0 +1,251 @@
+{
+  "module": "lookup-cache",
+  "source": "src/lib/lookup-cache.ts",
+  "cases": [
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "La Santa",
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": "bad bunny|la santa"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Café",
+          "artist": "Beyoncé"
+        }
+      ],
+      "ok": "beyonce|cafe"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "ÄÖÜ",
+          "artist": "Mötley Crüe"
+        }
+      ],
+      "ok": "motley crue|aou"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "İstanbul",
+          "artist": null
+        }
+      ],
+      "ok": "|istanbul"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Straße",
+          "artist": null
+        }
+      ],
+      "ok": "|straße"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Σίσυφος",
+          "artist": null
+        }
+      ],
+      "ok": "|σισυφος"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "日本語",
+          "artist": "坂本龍一"
+        }
+      ],
+      "ok": "坂本龍一|日本語"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Привет",
+          "artist": null
+        }
+      ],
+      "ok": "|привет"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "パンダ",
+          "artist": "ハウスルール"
+        }
+      ],
+      "ok": "ハウスルル|ハンタ"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "ガガ",
+          "artist": null
+        }
+      ],
+      "ok": "|カカ"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "ばびぶ",
+          "artist": null
+        }
+      ],
+      "ok": "|はひふ"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Track 2",
+          "artist": "Artist 1"
+        }
+      ],
+      "ok": "artist 1|track 2"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "Hello, World!!",
+          "artist": "A.B.C."
+        }
+      ],
+      "ok": "a b c|hello world"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "a—b",
+          "artist": null
+        }
+      ],
+      "ok": "|a b"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "  spaced   out  ",
+          "artist": null
+        }
+      ],
+      "ok": "|spaced out"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "La Santa"
+        }
+      ],
+      "ok": "|la santa"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "La Santa",
+          "artist": ""
+        }
+      ],
+      "ok": "|la santa"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "La Santa",
+          "artist": "!!!"
+        }
+      ],
+      "ok": "|la santa"
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": null,
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "",
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "   ",
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": "!!!",
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {
+          "track": 42,
+          "artist": "Bad Bunny"
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "cacheKey",
+      "args": [
+        {}
+      ],
+      "ok": null
+    }
+  ]
+}

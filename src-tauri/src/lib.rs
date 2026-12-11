@@ -9,7 +9,9 @@
 
 pub mod compress_presets;
 pub mod js;
+pub mod lookup_cache;
 pub mod lyrics;
+pub mod preferences;
 pub mod tool_sources;
 pub mod tools;
 pub mod torrent;
