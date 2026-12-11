@@ -66,10 +66,72 @@ function copyInto(source, destination, label, excludes) {
   fs.rmSync(destination, { recursive: true, force: true });
   fs.cpSync(source, destination, {
     recursive: true,
+    // The whole reason the shipped app could not start. pnpm lays the server's
+    // dependencies out as relative links into a store — `node_modules/next`
+    // points at `.pnpm/next@…/node_modules/next` — and cpSync, left to itself,
+    // rewrites every one of them as an absolute path back into the directory
+    // it copied from. On this machine that still resolves, so the staged copy
+    // looks fine; inside a bundle on someone else's computer the links name a
+    // build directory that was never there, and the server dies on
+    // `Cannot find module 'next'` before it can listen.
+    verbatimSymlinks: true,
     filter: excludes
       ? (from) => !excludes.has(path.relative(source, from))
       : undefined,
   });
+}
+
+/**
+ * Refuses to hand the bundler a server that cannot run anywhere but here.
+ *
+ * Everything the staged tree needs has to be inside it, named relatively. A
+ * link that is absolute, or that climbs out of the directory, resolves on the
+ * machine that built it and nowhere else — which is exactly how a release went
+ * out that opened a window only to say the server had died. The build is the
+ * last place this is cheap to notice, so it is noticed here.
+ */
+function assertSelfContained(root) {
+  const escapees = [];
+
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const here = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        const target = fs.readlinkSync(here);
+        const resolved = path.resolve(path.dirname(here), target);
+        if (
+          path.isAbsolute(target) ||
+          path.relative(root, resolved).startsWith("..")
+        ) {
+          escapees.push(`${path.relative(root, here)} -> ${target}`);
+        }
+        continue; // Never follow one: the store is full of cycles.
+      }
+      if (entry.isDirectory()) walk(here);
+    }
+  };
+
+  walk(root);
+
+  if (escapees.length > 0) {
+    throw new Error(
+      `the staged server points outside itself, so it will not run once bundled:\n  ${escapees
+        .slice(0, 10)
+        .join(
+          "\n  ",
+        )}${escapees.length > 10 ? `\n  …and ${escapees.length - 10} more` : ""}`,
+    );
+  }
+
+  // The one require that has to work before anything else can.
+  const entry = path.join(root, "node_modules", "next", "package.json");
+  if (!fs.existsSync(entry)) {
+    throw new Error(`the staged server cannot resolve next: no ${entry}`);
+  }
+
+  console.log(
+    `  self-contained: no link leaves ${path.relative(root, root) || "the staged server"}`,
+  );
 }
 
 step("Building the Next.js app");
@@ -94,6 +156,7 @@ step("Staging the server as a Tauri resource");
 // Staged under a plain directory name because Tauri's resource matcher walks a
 // named directory, while a glob would skip the dot-prefixed paths inside.
 copyInto(standalone, stagedServer, "standalone output", STAGING_EXCLUDES);
+assertSelfContained(stagedServer);
 
 step("Staging the node runtime");
 // Staged as a resource, not a Tauri externalBin. External binaries land in
