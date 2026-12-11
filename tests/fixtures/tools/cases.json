@@ -13,10 +13,20 @@
     "",
     "Placeholders: {{dir}} is a fresh empty directory, {{home}} a fresh fake",
     "home, {{stub}} a directory holding an executable that prints a version.",
-    "`expectJoin` is path.join'ed so the separator is the platform's own."
+    "`expectJoin` is path.join'ed so the separator is the platform's own.",
+    "",
+    "`id` is how the Rust suite picks a scenario out. It reaches the same",
+    "decisions through parameters instead of the environment, because Rust has",
+    "no import-time freezing to work around and mutating a running process's",
+    "environment is unsound where this one runs a thread pool.",
+    "",
+    "The three flag scenarios exist because a break test found the hole: handing",
+    "all three tools one flag passed every other scenario on both sides, while",
+    "reporting half the installed tools as missing."
   ],
   "scenarios": [
     {
+      "id": "toolsList",
       "name": "the tool list is fixed and ordered",
       "platforms": ["darwin", "linux", "win32"],
       "env": {},
@@ -24,23 +34,32 @@
       "expect": ["yt-dlp", "ffmpeg", "ffprobe"]
     },
     {
+      "id": "explicitDirWins",
       "name": "an explicit tools directory wins over the platform default",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{dir}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{dir}}"
+      },
       "ask": "TOOLS_DIR",
       "expect": "{{dir}}"
     },
     {
+      "id": "blankDirIgnored",
       "name": "surrounding whitespace in the tools directory is ignored",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "   " },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "   "
+      },
       "ask": "TOOLS_DIR",
       "expectDefaultDir": true
     },
     {
+      "id": "defaultDirDarwin",
       "name": "macOS keeps its copies in Application Support",
       "platforms": ["darwin"],
-      "env": { "HOME": "{{home}}" },
+      "env": {
+        "HOME": "{{home}}"
+      },
       "ask": "TOOLS_DIR",
       "expectJoin": [
         "{{home}}",
@@ -51,35 +70,50 @@
       ]
     },
     {
+      "id": "defaultDirLinuxXdg",
       "name": "Linux follows XDG_DATA_HOME when it is set",
       "platforms": ["linux"],
-      "env": { "HOME": "{{home}}", "XDG_DATA_HOME": "{{home}}/xdg" },
+      "env": {
+        "HOME": "{{home}}",
+        "XDG_DATA_HOME": "{{home}}/xdg"
+      },
       "ask": "TOOLS_DIR",
       "expectJoin": ["{{home}}", "xdg", "pullbox", "tools"]
     },
     {
+      "id": "defaultDirLinuxShare",
       "name": "Linux falls back to the default share directory",
       "platforms": ["linux"],
-      "env": { "HOME": "{{home}}", "XDG_DATA_HOME": "" },
+      "env": {
+        "HOME": "{{home}}",
+        "XDG_DATA_HOME": ""
+      },
       "ask": "TOOLS_DIR",
       "expectJoin": ["{{home}}", ".local", "share", "pullbox", "tools"]
     },
     {
+      "id": "defaultDirWindows",
       "name": "Windows follows LOCALAPPDATA",
       "platforms": ["win32"],
-      "env": { "LOCALAPPDATA": "{{home}}" },
+      "env": {
+        "LOCALAPPDATA": "{{home}}"
+      },
       "ask": "TOOLS_DIR",
       "expectJoin": ["{{home}}", "Pullbox", "tools"]
     },
     {
+      "id": "managedPathExtension",
       "name": "a managed binary keeps the extension Windows needs to run it",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{dir}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{dir}}"
+      },
       "ask": "managedPath:ffmpeg",
       "expectJoin": ["{{dir}}", "ffmpeg"],
       "windowsSuffix": ".exe"
     },
     {
+      "id": "overrideUnchecked",
       "name": "an override is returned without checking that it exists",
       "platforms": ["darwin", "linux", "win32"],
       "env": {
@@ -90,44 +124,60 @@
       "expect": "/nowhere/of-my-own"
     },
     {
+      "id": "fallsBackToBareName",
       "name": "nothing installed falls back to the bare name for the PATH to resolve",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{dir}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{dir}}"
+      },
       "ask": "resolveTool:ffmpeg",
       "expect": "ffmpeg"
     },
     {
+      "id": "managedPreferred",
       "name": "a managed copy is preferred once it is there",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{stub}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{stub}}"
+      },
       "ask": "resolveTool:yt-dlp",
       "expectJoin": ["{{stub}}", "yt-dlp"],
       "windowsSuffix": ".exe"
     },
     {
+      "id": "notExecutable",
       "name": "a file without the execute bit is not a managed copy",
       "platforms": ["darwin", "linux"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{stub}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{stub}}"
+      },
       "ask": "resolveTool:ffmpeg",
       "expect": "ffmpeg",
       "note": "the stub directory holds a non-executable ffmpeg. Windows has no execute bit, so there the same file would resolve."
     },
     {
+      "id": "pathPrepended",
       "name": "the managed directory goes to the front of the PATH",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{dir}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{dir}}"
+      },
       "ask": "ensureToolsOnPath",
       "expectPath": "prepended"
     },
     {
+      "id": "pathNotDuplicated",
       "name": "a directory already on the PATH is not added twice",
       "platforms": ["darwin", "linux", "win32"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{dir}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{dir}}"
+      },
       "ask": "ensureToolsOnPath",
       "expectPath": "unchanged",
       "pathAlreadyHasDir": true
     },
     {
+      "id": "stateMissing",
       "name": "a tool that cannot be spawned reads as missing",
       "platforms": ["darwin", "linux", "win32"],
       "env": {
@@ -143,9 +193,12 @@
       }
     },
     {
+      "id": "stateManaged",
       "name": "a managed copy that answers reports its first line only",
       "platforms": ["darwin", "linux"],
-      "env": { "PULLBOX_TOOLS_DIR": "{{stub}}" },
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{stub}}"
+      },
       "ask": "toolState:yt-dlp",
       "expect": {
         "tool": "yt-dlp",
@@ -154,6 +207,51 @@
         "version": "fixture 1.2.3"
       },
       "note": "Not on Windows: managedPath looks for yt-dlp.exe, and a shell script under that name will not run there."
+    },
+    {
+      "id": "flagYtdlp",
+      "name": "yt-dlp is asked with --version, which is the flag it answers",
+      "platforms": ["darwin", "linux"],
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{flags}}"
+      },
+      "ask": "toolState:yt-dlp",
+      "expect": {
+        "tool": "yt-dlp",
+        "source": "managed",
+        "command": "{{flags}}/yt-dlp",
+        "version": "asked --version"
+      }
+    },
+    {
+      "id": "flagFfmpeg",
+      "name": "ffmpeg is asked with -version, which is the flag it answers",
+      "platforms": ["darwin", "linux"],
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{flags}}"
+      },
+      "ask": "toolState:ffmpeg",
+      "expect": {
+        "tool": "ffmpeg",
+        "source": "managed",
+        "command": "{{flags}}/ffmpeg",
+        "version": "asked -version"
+      }
+    },
+    {
+      "id": "flagFfprobe",
+      "name": "ffprobe is asked with -version, which is the flag it answers",
+      "platforms": ["darwin", "linux"],
+      "env": {
+        "PULLBOX_TOOLS_DIR": "{{flags}}"
+      },
+      "ask": "toolState:ffprobe",
+      "expect": {
+        "tool": "ffprobe",
+        "source": "managed",
+        "command": "{{flags}}/ffprobe",
+        "version": "asked -version"
+      }
     }
   ]
 }

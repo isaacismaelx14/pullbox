@@ -62,6 +62,21 @@ async function makeStub(dir) {
   });
 }
 
+/**
+ * A stub that answers with the flag it was handed, so the per-tool choice of
+ * `-version` against `--version` is pinned rather than assumed. Without this,
+ * handing all three tools one flag passes every other scenario while reporting
+ * half the installed tools as missing.
+ */
+async function makeFlagStub(dir) {
+  const script = '#!/bin/sh\necho "asked $1"\n';
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  for (const tool of ["yt-dlp", "ffmpeg", "ffprobe"])
+    await fs.writeFile(path.join(dir, `${tool}${suffix}`), script, {
+      mode: 0o755,
+    });
+}
+
 function fill(value, places) {
   if (typeof value === "string") {
     return Object.entries(places).reduce(
@@ -90,10 +105,12 @@ for (const scenario of cases.scenarios) {
           dir: path.join(root, "empty"),
           home: path.join(root, "home"),
           stub: path.join(root, "stub"),
+          flags: path.join(root, "flags"),
         };
         for (const place of Object.values(places))
           await fs.mkdir(place, { recursive: true });
         await makeStub(places.stub);
+        await makeFlagStub(places.flags);
 
         const environment = { ...baseEnv(), ...fill(scenario.env, places) };
 

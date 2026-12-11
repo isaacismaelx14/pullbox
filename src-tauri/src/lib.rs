@@ -11,6 +11,7 @@ pub mod compress_presets;
 pub mod js;
 pub mod lyrics;
 pub mod tool_sources;
+pub mod tools;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;

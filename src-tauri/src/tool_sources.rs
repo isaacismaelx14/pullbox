@@ -21,7 +21,7 @@ pub enum Tool {
 impl Tool {
     /// The name upstream uses in a URL or an archive, which is also what the
     /// TypeScript spells in its member list.
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Tool::YtDlp => "yt-dlp",
             Tool::Ffmpeg => "ffmpeg",
