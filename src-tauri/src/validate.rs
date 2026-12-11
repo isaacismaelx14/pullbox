@@ -41,43 +41,7 @@ pub enum SourceUrl {
     Rejected { error: String },
 }
 
-/* -------------------------------------------------------------------------- */
-/* JavaScript semantics                                                       */
-/* -------------------------------------------------------------------------- */
-
-/// `Math.round`: ties go toward positive infinity, not away from zero. Rust's
-/// own `round` disagrees on negative halves.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
-}
-
-/// `Number.prototype.toFixed`: ties round away from zero, where Rust's
-/// `{:.N}` rounds half to even and would print "2" for 2.5.
-fn to_fixed(value: f64, digits: usize) -> String {
-    let factor = 10f64.powi(digits as i32);
-    let scaled = value * factor;
-    let rounded = if scaled < 0.0 {
-        -(-scaled + 0.5).floor()
-    } else {
-        (scaled + 0.5).floor()
-    };
-    format!("{:.*}", digits, rounded / factor)
-}
-
-/// `String.prototype.slice` over ASCII, negative indices included.
-fn js_slice(text: &str, start: isize, end: Option<isize>) -> &str {
-    let len = text.len() as isize;
-    let resolve = |index: isize| -> usize {
-        if index < 0 {
-            (len + index).max(0) as usize
-        } else {
-            index.min(len) as usize
-        }
-    };
-    let from = resolve(start);
-    let to = resolve(end.unwrap_or(len));
-    if to <= from { "" } else { &text[from..to] }
-}
+use crate::js::{js_round, js_slice, to_fixed};
 
 fn all_ascii_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
