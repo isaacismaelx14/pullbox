@@ -109,6 +109,19 @@ If you would rather not go through any of this, build it from source below. It
 is the same code, and a build that never came from a browser carries no
 quarantine flag, so it simply opens.
 
+#### You only do this once
+
+Pullbox updates itself. On startup it asks GitHub whether a newer release
+exists, and if one does it offers to install it and restart. The update is
+fetched by the app rather than by a browser, so it carries no quarantine flag
+and none of the above happens again — the detour through System Settings is a
+first-run tax, not a recurring one.
+
+Updates are whole, not incremental: about 67 MB on macOS, measured, because
+the bundle carries the Node runtime and the compiled server. Declining is free, and the offer
+comes back next launch. If the check cannot reach GitHub it is dropped in
+silence; being offline never stops the app from opening.
+
 ### Platform support, honestly
 
 The macOS build is the one that has been built and run. The Windows and Linux
