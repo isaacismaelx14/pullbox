@@ -1,0 +1,598 @@
+{
+  "$comment": [
+    "Characterization cases for the three stores that keep a JSON file",
+    "under DOWNLOAD_ROOT: preferences, lookup-cache and version-pairs.",
+    "",
+    "Each scenario runs in its own process. DOWNLOAD_ROOT and each",
+    "module's FILE constant freeze when the module loads, and two of the",
+    "modules hold their map in a module variable, so a scenario sharing a",
+    "process with another would read the one before it.",
+    "",
+    "Markers, because JSON cannot express them:",
+    "  {\"__at\": -86400000}   -> the test's now, plus that many ms",
+    "  {\"__fill\": {...}}     -> `count` generated rows. atStepMs walks",
+    "                           the timestamps, so seeding a negative step",
+    "                           makes the FIRST key the newest and lets a",
+    "                           case tell file order and age apart.",
+    "",
+    "Timestamps are offsets rather than fixed dates because the code reads",
+    "Date.now(): a pinned date would start failing on its own one day."
+  ],
+  "scenarios": [
+    {
+      "id": "prefsMissing",
+      "name": "no file is a fresh install, not a failure",
+      "ask": "readPreferences",
+      "expect": {
+        "answer": {
+          "focus": null
+        }
+      }
+    },
+    {
+      "id": "prefsValid",
+      "name": "a written answer is read back",
+      "seed": {
+        "preferences.json": {
+          "focus": "music"
+        }
+      },
+      "ask": "readPreferences",
+      "expect": {
+        "answer": {
+          "focus": "music"
+        }
+      }
+    },
+    {
+      "id": "prefsUnknownValue",
+      "name": "a value this app never writes asks the question again",
+      "seed": {
+        "preferences.json": {
+          "focus": "audio"
+        }
+      },
+      "ask": "readPreferences",
+      "expect": {
+        "answer": {
+          "focus": null
+        }
+      }
+    },
+    {
+      "id": "prefsNotAnObject",
+      "name": "valid JSON that is not an object is still no answer",
+      "seedText": {
+        "preferences.json": "[1, 2, 3]"
+      },
+      "ask": "readPreferences",
+      "expect": {
+        "answer": {
+          "focus": null
+        }
+      }
+    },
+    {
+      "id": "prefsCorrupt",
+      "name": "a corrupt file is recoverable: the window must still get a nav",
+      "seedText": {
+        "preferences.json": "{not json"
+      },
+      "ask": "readPreferences",
+      "expect": {
+        "answer": {
+          "focus": null
+        }
+      }
+    },
+    {
+      "id": "prefsWriteIndents",
+      "name": "written indented, and the temporary file is renamed away",
+      "ask": "writePreferences",
+      "args": {
+        "focus": "video"
+      },
+      "expect": {
+        "text": "{\n  \"focus\": \"video\"\n}",
+        "stray": []
+      }
+    },
+    {
+      "id": "prefsWriteCreatesRoot",
+      "name": "the root is created, because the first write may be the first run",
+      "noRoot": true,
+      "ask": "writePreferences",
+      "args": {
+        "focus": "everything"
+      },
+      "expect": {
+        "file": {
+          "focus": "everything"
+        },
+        "stray": []
+      }
+    },
+    {
+      "id": "cacheMissing",
+      "name": "nothing memoised yet",
+      "ask": "readCached",
+      "args": {
+        "key": "bad bunny|la santa"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "cacheFresh",
+      "name": "a recent answer is reused",
+      "seed": {
+        "lookup-cache.json": {
+          "bad bunny|la santa": {
+            "at": {
+              "__at": -1000
+            },
+            "suggestions": [
+              {
+                "id": "mbid-1",
+                "title": "La Santa"
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "bad bunny|la santa"
+      },
+      "expect": {
+        "answer": [
+          {
+            "id": "mbid-1",
+            "title": "La Santa"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cacheJustInside",
+      "name": "release metadata barely moves, so 29 days old is still good",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -2505600000
+            },
+            "suggestions": [
+              {
+                "id": "mbid-1",
+                "title": "x"
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": [
+          {
+            "id": "mbid-1",
+            "title": "x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cacheExpired",
+      "name": "past thirty days the lookup happens for real again",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -2678400000
+            },
+            "suggestions": [
+              {
+                "id": "mbid-1",
+                "title": "x"
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "cacheBadAt",
+      "name": "an entry with no numeric timestamp cannot be aged, so it is dropped",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": "soon",
+            "suggestions": [
+              {
+                "id": "mbid-1",
+                "title": "x"
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "cacheBadSuggestions",
+      "name": "suggestions that are not a list are not suggestions",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -1000
+            },
+            "suggestions": {}
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "cacheFiltersSuggestions",
+      "name": "rows without a string id and title are dropped, the rest survive",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -1000
+            },
+            "suggestions": [
+              {
+                "id": 1,
+                "title": "numeric id"
+              },
+              {
+                "id": "mbid-ok",
+                "title": "kept"
+              },
+              {
+                "id": "no-title"
+              },
+              null,
+              "not an object"
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": [
+          {
+            "id": "mbid-ok",
+            "title": "kept"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cacheEmptyAfterFilter",
+      "name": "an entry whose every row is junk is not an entry",
+      "seed": {
+        "lookup-cache.json": {
+          "k": {
+            "at": {
+              "__at": -1000
+            },
+            "suggestions": [
+              {
+                "id": 1,
+                "title": 2
+              }
+            ]
+          }
+        }
+      },
+      "ask": "readCached",
+      "args": {
+        "key": "k"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "cacheEvictsByFileOrder",
+      "name": "eviction follows the file's key order, NOT the timestamp",
+      "comment": [
+        "The seeded timestamps run the opposite way to the keys: k0 is the",
+        "NEWEST and k499 the oldest, while k0 is first in the file. The",
+        "module evicts keys().next(), which is insertion order, so k0 goes",
+        "and k499 stays. A port that reached for the oldest `at`, or held",
+        "the entries in a map with no order at all, would evict k499 and",
+        "pass every other case here."
+      ],
+      "seed": {
+        "lookup-cache.json": {
+          "__fill": {
+            "shape": "entry",
+            "count": 500,
+            "prefix": "k",
+            "atOffsetMs": -1000,
+            "atStepMs": -1000
+          }
+        }
+      },
+      "ask": "writeCached",
+      "args": {
+        "key": "fresh",
+        "suggestions": [
+          {
+            "id": "mbid-n",
+            "title": "new"
+          }
+        ]
+      },
+      "expect": {
+        "absentKeys": ["k0"],
+        "presentKeys": ["k1", "k499", "fresh"],
+        "keyCount": 500
+      }
+    },
+    {
+      "id": "pairUnknown",
+      "name": "nothing known about this upload",
+      "ask": "recall",
+      "args": {
+        "videoId": "dQw4w9WgXcQ"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "pairFound",
+      "name": "a known pair is returned",
+      "seed": {
+        "version-pairs.json": {
+          "aaaaaaaaaaa": {
+            "kind": "song",
+            "counterpart": {
+              "kind": "video",
+              "videoId": "bbbbbbbbbbb",
+              "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+              "title": "A clip",
+              "duration": 212
+            },
+            "at": {
+              "__at": -1000
+            }
+          }
+        }
+      },
+      "ask": "recall",
+      "args": {
+        "videoId": "aaaaaaaaaaa"
+      },
+      "expect": {
+        "answer": {
+          "kind": "song",
+          "counterpart": {
+            "kind": "video",
+            "videoId": "bbbbbbbbbbb",
+            "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+            "title": "A clip",
+            "duration": 212
+          },
+          "at": {
+            "__at": -1000
+          }
+        }
+      }
+    },
+    {
+      "id": "pairFoundNeverExpires",
+      "name": "a found pair is permanent: a YouTube id does not change",
+      "comment": [
+        "Over a year old and still returned. This is the asymmetry the",
+        "module is built around, and the one a port is most likely to",
+        "flatten into a single TTL for both."
+      ],
+      "seed": {
+        "version-pairs.json": {
+          "aaaaaaaaaaa": {
+            "kind": "song",
+            "counterpart": {
+              "kind": "video",
+              "videoId": "bbbbbbbbbbb",
+              "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+              "title": "A clip",
+              "duration": 212
+            },
+            "at": {
+              "__at": -34560000000
+            }
+          }
+        }
+      },
+      "ask": "recall",
+      "args": {
+        "videoId": "aaaaaaaaaaa"
+      },
+      "expect": {
+        "answerNotNull": true
+      }
+    },
+    {
+      "id": "pairMissFresh",
+      "name": "a recent miss is still trusted",
+      "seed": {
+        "version-pairs.json": {
+          "aaaaaaaaaaa": {
+            "kind": "song",
+            "counterpart": null,
+            "at": {
+              "__at": -86400000
+            }
+          }
+        }
+      },
+      "ask": "recall",
+      "args": {
+        "videoId": "aaaaaaaaaaa"
+      },
+      "expect": {
+        "answerNotNull": true
+      }
+    },
+    {
+      "id": "pairMissExpires",
+      "name": "a miss expires at fourteen days, because a label can publish late",
+      "seed": {
+        "version-pairs.json": {
+          "aaaaaaaaaaa": {
+            "kind": "song",
+            "counterpart": null,
+            "at": {
+              "__at": -1296000000
+            }
+          }
+        }
+      },
+      "ask": "recall",
+      "args": {
+        "videoId": "aaaaaaaaaaa"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "pairSkipsWithoutKind",
+      "name": "a row with no kind is not a pairing",
+      "seed": {
+        "version-pairs.json": {
+          "aaaaaaaaaaa": {
+            "counterpart": null,
+            "at": {
+              "__at": -1000
+            }
+          }
+        }
+      },
+      "ask": "recall",
+      "args": {
+        "videoId": "aaaaaaaaaaa"
+      },
+      "expect": {
+        "answer": null
+      }
+    },
+    {
+      "id": "pairRemembersBothWays",
+      "name": "learning A's counterpart is B also establishes B's is A",
+      "comment": [
+        "The flip the user makes right after asking, answered without a",
+        "second search."
+      ],
+      "ask": "remember",
+      "args": {
+        "self": {
+          "kind": "song",
+          "videoId": "aaaaaaaaaaa",
+          "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+          "title": "The master",
+          "duration": 212
+        },
+        "counterpart": {
+          "kind": "video",
+          "videoId": "bbbbbbbbbbb",
+          "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+          "title": "The clip",
+          "duration": 212
+        }
+      },
+      "expect": {
+        "presentKeys": ["aaaaaaaaaaa", "bbbbbbbbbbb"],
+        "keyCount": 2,
+        "stray": []
+      }
+    },
+    {
+      "id": "pairRemembersMissOneWay",
+      "name": "a miss records only the video that was asked about",
+      "ask": "remember",
+      "args": {
+        "self": {
+          "kind": "song",
+          "videoId": "aaaaaaaaaaa",
+          "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+          "title": "The master",
+          "duration": 212
+        },
+        "counterpart": null
+      },
+      "expect": {
+        "presentKeys": ["aaaaaaaaaaa"],
+        "keyCount": 1
+      }
+    },
+    {
+      "id": "pairTrimsByTimestamp",
+      "name": "trimming drops what was learned longest ago, by timestamp",
+      "comment": [
+        "The opposite policy to lookup-cache, in a sibling module: this one",
+        "sorts by `at` and drops from the front. The keys are seeded in the",
+        "reverse order to the timestamps so the two cannot be confused."
+      ],
+      "seed": {
+        "version-pairs.json": {
+          "__fill": {
+            "shape": "pairing",
+            "count": 500,
+            "prefix": "p",
+            "atOffsetMs": -1000,
+            "atStepMs": -1000
+          }
+        }
+      },
+      "ask": "remember",
+      "args": {
+        "self": {
+          "kind": "song",
+          "videoId": "zzzzzzzzzzz",
+          "url": "https://www.youtube.com/watch?v=zzzzzzzzzzz",
+          "title": "The newest",
+          "duration": 212
+        },
+        "counterpart": null
+      },
+      "expect": {
+        "absentKeys": ["p499"],
+        "presentKeys": ["p0", "zzzzzzzzzzz"],
+        "keyCount": 500
+      }
+    }
+  ]
+}
