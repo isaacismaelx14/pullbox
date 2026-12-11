@@ -60,8 +60,8 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-**[TODO: maintainer contact — the project owner must fill this in before
-publishing]**.
+48190882+isaacismaelx14@users.noreply.github.com, or privately through GitHub's
+[report abuse](https://github.com/contact/report-abuse) form.
 
 All complaints will be reviewed and investigated promptly and fairly.
 
