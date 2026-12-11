@@ -1,0 +1,315 @@
+{
+  "module": "track-name",
+  "source": "src/lib/track-name.ts",
+  "cases": [
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa (Official Video)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa (Video Oficial)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa [Official Music Video]",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (Audio)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (Letra)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (Lyrics Video)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (Remix)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa (Remix)",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (En Vivo)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa (En Vivo)",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa (feat. Daddy Yankee)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa (feat. Daddy Yankee)",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa ft. Daddy Yankee",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": [
+          "Daddy Yankee"
+        ]
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa feat. Daddy Yankee & Ozuna",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": [
+          "Daddy Yankee & Ozuna"
+        ]
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Artist - Song | Topic Series",
+        null
+      ],
+      "ok": {
+        "title": "Song",
+        "artist": "Artist",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Song",
+        "Fallback Artist"
+      ],
+      "ok": {
+        "title": "Song",
+        "artist": "Fallback Artist",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa",
+        "Ignored Artist"
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "  spaced   out  ",
+        null
+      ],
+      "ok": {
+        "title": "spaced out",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "",
+        null
+      ],
+      "ok": {
+        "title": "",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "",
+        "Fallback Artist"
+      ],
+      "ok": {
+        "title": "",
+        "artist": "Fallback Artist",
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "La Santa 🔥🔥",
+        null
+      ],
+      "ok": {
+        "title": "La Santa",
+        "artist": null,
+        "featured": []
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny x Jhay Cortez - Dakiti",
+        null
+      ],
+      "ok": {
+        "title": "Dakiti",
+        "artist": "Bad Bunny",
+        "featured": [
+          "Jhay Cortez"
+        ]
+      }
+    },
+    {
+      "fn": "parseTrackName",
+      "args": [
+        "Bad Bunny - La Santa (Official Video) (feat. Daddy Yankee)",
+        null
+      ],
+      "ok": {
+        "title": "La Santa (feat. Daddy Yankee)",
+        "artist": "Bad Bunny",
+        "featured": []
+      }
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        "Music"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        "Entertainment"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        "People & Blogs"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        "Reggaeton"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        ""
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlatformCategory",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    }
+  ]
+}

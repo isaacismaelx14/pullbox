@@ -1,0 +1,366 @@
+{
+  "$comment": [
+    "Characterization cases for the pure modules, pinned before the Rust port.",
+    "Each entry is a function name plus its arguments. The expected output is",
+    "NOT written here: it is generated from the current TypeScript into",
+    "expected/<module>.json, so this file records what we ask and that file",
+    "records what the code answers today.",
+    "",
+    "Two argument markers, because JSON cannot express them literally:",
+    "  {\"__undefined\": true}            -> undefined in TS, None in Rust",
+    "  {\"__repeat\": {\"s\":\"a\",\"n\":10}}  -> \"a\" repeated 10 times"
+  ],
+  "modules": {
+    "validate": {
+      "source": "src/lib/validate.ts",
+      "cases": [
+        { "fn": "isAudioFormat", "args": ["mp3"] },
+        { "fn": "isAudioFormat", "args": ["wav"] },
+        { "fn": "isAudioFormat", "args": ["source"] },
+        { "fn": "isAudioFormat", "args": ["best"] },
+        { "fn": "isAudioFormat", "args": ["h720"] },
+
+        { "fn": "parseHeight", "args": ["h720"] },
+        { "fn": "parseHeight", "args": ["h1080"] },
+        { "fn": "parseHeight", "args": ["h2160"] },
+        { "fn": "parseHeight", "args": ["720"] },
+        { "fn": "parseHeight", "args": ["h"] },
+        { "fn": "parseHeight", "args": ["h0"] },
+        { "fn": "parseHeight", "args": ["h-1"] },
+        { "fn": "parseHeight", "args": ["h720.5"] },
+        { "fn": "parseHeight", "args": ["hABC"] },
+        { "fn": "parseHeight", "args": [""] },
+        { "fn": "parseHeight", "args": ["best"] },
+
+        { "fn": "heightLabel", "args": [144] },
+        { "fn": "heightLabel", "args": [480] },
+        { "fn": "heightLabel", "args": [720] },
+        { "fn": "heightLabel", "args": [1080] },
+        { "fn": "heightLabel", "args": [1440] },
+        { "fn": "heightLabel", "args": [2160] },
+        { "fn": "heightLabel", "args": [4320] },
+        { "fn": "heightLabel", "args": [0] },
+
+        { "fn": "classifyPaste", "args": [""] },
+        { "fn": "classifyPaste", "args": ["   "] },
+        { "fn": "classifyPaste", "args": [null] },
+        { "fn": "classifyPaste", "args": [{ "__undefined": true }] },
+        { "fn": "classifyPaste", "args": [42] },
+        {
+          "fn": "classifyPaste",
+          "args": [
+            "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+          ]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": [
+            "magnet:?xt=urn:btmh:1220caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9"
+          ]
+        },
+        { "fn": "classifyPaste", "args": ["MAGNET:?XT=URN:BTIH:ABC123"] },
+        { "fn": "classifyPaste", "args": ["magnet:?dn=no-hash-here"] },
+        {
+          "fn": "classifyPaste",
+          "args": [{ "__repeat": { "s": "a", "n": 4097 } }]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        { "fn": "classifyPaste", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://music.youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://www.pinterest.com/pin/123456789/"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://www.instagram.com/p/Cabcdefg/"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://www.tiktok.com/@user/video/7123456789"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://x.com/user/status/123456789"]
+        },
+        {
+          "fn": "classifyPaste",
+          "args": ["https://twitter.com/user/status/123456789"]
+        },
+        { "fn": "classifyPaste", "args": ["https://example.com/video"] },
+        { "fn": "classifyPaste", "args": ["not a url at all"] },
+        { "fn": "classifyPaste", "args": ["ftp://example.com/file"] },
+        { "fn": "classifyPaste", "args": ["  https://youtu.be/dQw4w9WgXcQ  "] },
+
+        { "fn": "parseSourceUrl", "args": [""] },
+        { "fn": "parseSourceUrl", "args": [null] },
+        { "fn": "parseSourceUrl", "args": [{ "__undefined": true }] },
+        {
+          "fn": "parseSourceUrl",
+          "args": [{ "__repeat": { "s": "a", "n": 2049 } }]
+        },
+        {
+          "fn": "parseSourceUrl",
+          "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        { "fn": "parseSourceUrl", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "parseSourceUrl",
+          "args": ["https://www.instagram.com/p/Cabcdefg/"]
+        },
+        { "fn": "parseSourceUrl", "args": ["https://example.com/video"] },
+        { "fn": "parseSourceUrl", "args": ["magnet:?xt=urn:btih:abc"] },
+
+        { "fn": "maskTimecode", "args": [""] },
+        { "fn": "maskTimecode", "args": ["1"] },
+        { "fn": "maskTimecode", "args": ["12"] },
+        { "fn": "maskTimecode", "args": ["123"] },
+        { "fn": "maskTimecode", "args": ["1234"] },
+        { "fn": "maskTimecode", "args": ["12345"] },
+        { "fn": "maskTimecode", "args": ["123456"] },
+        { "fn": "maskTimecode", "args": ["abc"] },
+        { "fn": "maskTimecode", "args": ["1:2"] },
+        { "fn": "maskTimecode", "args": ["1a2b3"] },
+
+        { "fn": "parseTimecode", "args": ["0:00"] },
+        { "fn": "parseTimecode", "args": ["1:30"] },
+        { "fn": "parseTimecode", "args": ["59:59"] },
+        { "fn": "parseTimecode", "args": ["1:60"] },
+        { "fn": "parseTimecode", "args": ["60:00"] },
+        { "fn": "parseTimecode", "args": ["1:2:3"] },
+        { "fn": "parseTimecode", "args": ["90"] },
+        { "fn": "parseTimecode", "args": [""] },
+        { "fn": "parseTimecode", "args": [null] },
+        { "fn": "parseTimecode", "args": [{ "__undefined": true }] },
+        { "fn": "parseTimecode", "args": [42] },
+        { "fn": "parseTimecode", "args": ["abc"] },
+
+        { "fn": "isQuality", "args": ["mp3"] },
+        { "fn": "isQuality", "args": ["wav"] },
+        { "fn": "isQuality", "args": ["source"] },
+        { "fn": "isQuality", "args": ["best"] },
+        { "fn": "isQuality", "args": ["h720"] },
+        { "fn": "isQuality", "args": ["h"] },
+        { "fn": "isQuality", "args": ["nope"] },
+        { "fn": "isQuality", "args": [null] },
+        { "fn": "isQuality", "args": [{ "__undefined": true }] },
+        { "fn": "isQuality", "args": [42] },
+
+        { "fn": "formatDuration", "args": [0] },
+        { "fn": "formatDuration", "args": [1] },
+        { "fn": "formatDuration", "args": [59] },
+        { "fn": "formatDuration", "args": [60] },
+        { "fn": "formatDuration", "args": [61] },
+        { "fn": "formatDuration", "args": [599] },
+        { "fn": "formatDuration", "args": [3599] },
+        { "fn": "formatDuration", "args": [3600] },
+        { "fn": "formatDuration", "args": [3661] },
+        { "fn": "formatDuration", "args": [86399] },
+        { "fn": "formatDuration", "args": [1.4] },
+        { "fn": "formatDuration", "args": [1.6] },
+        { "fn": "formatDuration", "args": [-5] },
+        { "fn": "formatDuration", "args": [null] },
+        { "fn": "formatDuration", "args": [{ "__undefined": true }] },
+
+        { "fn": "formatBytes", "args": [0] },
+        { "fn": "formatBytes", "args": [1] },
+        { "fn": "formatBytes", "args": [1023] },
+        { "fn": "formatBytes", "args": [1024] },
+        { "fn": "formatBytes", "args": [1536] },
+        { "fn": "formatBytes", "args": [1048575] },
+        { "fn": "formatBytes", "args": [1048576] },
+        { "fn": "formatBytes", "args": [1073741824] },
+        { "fn": "formatBytes", "args": [1099511627776] },
+        { "fn": "formatBytes", "args": [-1] },
+        { "fn": "formatBytes", "args": [null] },
+        { "fn": "formatBytes", "args": [{ "__undefined": true }] },
+
+        { "fn": "safeFilename", "args": ["normal name", "fallback"] },
+        { "fn": "safeFilename", "args": ["a/b:c*d?e", "fallback"] },
+        { "fn": "safeFilename", "args": ["...hidden", "fallback"] },
+        { "fn": "safeFilename", "args": ["   ", "fallback"] },
+        { "fn": "safeFilename", "args": ["", "fallback"] },
+        { "fn": "safeFilename", "args": ["a    b", "fallback"] },
+        {
+          "fn": "safeFilename",
+          "args": [{ "__repeat": { "s": "x", "n": 200 } }, "fallback"]
+        },
+        { "fn": "safeFilename", "args": ["Bad Bunny — La Santa", "fallback"] },
+
+        { "fn": "isPlayableFile", "args": ["video.mp4"] },
+        { "fn": "isPlayableFile", "args": ["video.mkv"] },
+        { "fn": "isPlayableFile", "args": ["video.webm"] },
+        { "fn": "isPlayableFile", "args": ["audio.mp3"] },
+        { "fn": "isPlayableFile", "args": ["doc.txt"] },
+        { "fn": "isPlayableFile", "args": ["noextension"] },
+        { "fn": "isPlayableFile", "args": ["VIDEO.MP4"] },
+        { "fn": "isPlayableFile", "args": [""] },
+        { "fn": "isPlayableFile", "args": [null] },
+        { "fn": "isPlayableFile", "args": [{ "__undefined": true }] },
+
+        { "fn": "isAudioFileName", "args": ["audio.mp3"] },
+        { "fn": "isAudioFileName", "args": ["audio.flac"] },
+        { "fn": "isAudioFileName", "args": ["audio.m4a"] },
+        { "fn": "isAudioFileName", "args": ["audio.wav"] },
+        { "fn": "isAudioFileName", "args": ["AUDIO.MP3"] },
+        { "fn": "isAudioFileName", "args": ["video.mp4"] },
+        { "fn": "isAudioFileName", "args": ["doc.txt"] },
+        { "fn": "isAudioFileName", "args": [""] },
+        { "fn": "isAudioFileName", "args": [null] },
+        { "fn": "isAudioFileName", "args": [{ "__undefined": true }] }
+      ]
+    },
+    "track-name": {
+      "source": "src/lib/track-name.ts",
+      "cases": [
+        { "fn": "parseTrackName", "args": ["Bad Bunny - La Santa", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny - La Santa (Official Video)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny - La Santa (Video Oficial)", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny - La Santa [Official Music Video]", null]
+        },
+        { "fn": "parseTrackName", "args": ["La Santa (Audio)", null] },
+        { "fn": "parseTrackName", "args": ["La Santa (Letra)", null] },
+        { "fn": "parseTrackName", "args": ["La Santa (Lyrics Video)", null] },
+        { "fn": "parseTrackName", "args": ["La Santa (Remix)", null] },
+        { "fn": "parseTrackName", "args": ["La Santa (En Vivo)", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa (feat. Daddy Yankee)", null]
+        },
+        { "fn": "parseTrackName", "args": ["La Santa ft. Daddy Yankee", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["La Santa feat. Daddy Yankee & Ozuna", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": ["Artist - Song | Topic Series", null]
+        },
+        { "fn": "parseTrackName", "args": ["Song", "Fallback Artist"] },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny - La Santa", "Ignored Artist"]
+        },
+        { "fn": "parseTrackName", "args": ["  spaced   out  ", null] },
+        { "fn": "parseTrackName", "args": ["", null] },
+        { "fn": "parseTrackName", "args": ["", "Fallback Artist"] },
+        { "fn": "parseTrackName", "args": ["La Santa 🔥🔥", null] },
+        {
+          "fn": "parseTrackName",
+          "args": ["Bad Bunny x Jhay Cortez - Dakiti", null]
+        },
+        {
+          "fn": "parseTrackName",
+          "args": [
+            "Bad Bunny - La Santa (Official Video) (feat. Daddy Yankee)",
+            null
+          ]
+        },
+
+        { "fn": "isPlatformCategory", "args": ["Music"] },
+        { "fn": "isPlatformCategory", "args": ["Entertainment"] },
+        { "fn": "isPlatformCategory", "args": ["People & Blogs"] },
+        { "fn": "isPlatformCategory", "args": ["Reggaeton"] },
+        { "fn": "isPlatformCategory", "args": [""] },
+        { "fn": "isPlatformCategory", "args": [null] },
+        { "fn": "isPlatformCategory", "args": [{ "__undefined": true }] }
+      ]
+    },
+    "youtube-versions": {
+      "source": "src/lib/youtube-versions.ts",
+      "cases": [
+        { "fn": "videoIdFrom", "args": ["https://youtu.be/dQw4w9WgXcQ"] },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://music.youtube.com/watch?v=dQw4w9WgXcQ"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123"]
+        },
+        {
+          "fn": "videoIdFrom",
+          "args": ["https://www.youtube.com/shorts/dQw4w9WgXcQ"]
+        },
+        { "fn": "videoIdFrom", "args": ["https://www.youtube.com/watch"] },
+        { "fn": "videoIdFrom", "args": ["https://youtu.be/"] },
+        { "fn": "videoIdFrom", "args": ["https://youtu.be/tooshort"] },
+        { "fn": "videoIdFrom", "args": ["https://vimeo.com/123456"] },
+        { "fn": "videoIdFrom", "args": ["not a url"] },
+        { "fn": "videoIdFrom", "args": [""] },
+
+        { "fn": "classify", "args": [null] },
+        {
+          "fn": "classify",
+          "args": [
+            {
+              "track": "La Santa",
+              "artist": "Bad Bunny",
+              "album": "YHLQMDLG",
+              "releaseYear": 2020,
+              "genre": "Reggaeton"
+            }
+          ]
+        },
+        {
+          "fn": "classify",
+          "args": [
+            {
+              "track": "La Santa",
+              "artist": "Bad Bunny",
+              "album": null,
+              "releaseYear": null,
+              "genre": null
+            }
+          ]
+        },
+        {
+          "fn": "classify",
+          "args": [
+            {
+              "track": null,
+              "artist": null,
+              "album": "YHLQMDLG",
+              "releaseYear": null,
+              "genre": null
+            }
+          ]
+        },
+        {
+          "fn": "classify",
+          "args": [
+            {
+              "track": "",
+              "artist": null,
+              "album": "YHLQMDLG",
+              "releaseYear": null,
+              "genre": null
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
