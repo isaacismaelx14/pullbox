@@ -26,6 +26,20 @@ const cases = JSON.parse(
 /** The stubs are shell scripts, so these scenarios do not run on Windows. */
 const spawns = process.platform !== "win32";
 
+/**
+ * Whether this filesystem will hold two names differing only in case. A
+ * scenario about which of them sorts first has nothing to ask where it will
+ * not.
+ */
+const distinctCase = await (async () => {
+  const probe = await fs.mkdtemp(path.join(os.tmpdir(), "pullbox-case-"));
+  await fs.writeFile(path.join(probe, "A"), "x");
+  await fs.writeFile(path.join(probe, "a"), "x");
+  const both = (await fs.readdir(probe)).length === 2;
+  await fs.rm(probe, { recursive: true, force: true });
+  return both;
+})();
+
 /** A limit, so a scenario that will never finish fails instead of hanging. */
 const PROBE_LIMIT_MS = 30_000;
 
@@ -67,7 +81,13 @@ function run(command, args, env) {
 for (const scenario of cases.scenarios) {
   test(
     `${scenario.id}: ${scenario.name}`,
-    { skip: spawns ? false : `no shell stubs on ${process.platform}` },
+    {
+      skip: !spawns
+        ? `no shell stubs on ${process.platform}`
+        : scenario.needs === "distinctCase" && !distinctCase
+          ? "this filesystem folds case"
+          : false,
+    },
     async () => {
       const root = await fs.mkdtemp(path.join(os.tmpdir(), "pullbox-torf-"));
       const bin = path.join(root, "bin");

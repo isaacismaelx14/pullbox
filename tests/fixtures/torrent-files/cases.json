@@ -32,12 +32,26 @@
     "the two get the care each deserves, and a scenario reports a folder against",
     "whichever spelling its own call produced.",
     "",
+    "One scenario is gated rather than skipped for good: the case tiebreak needs",
+    "a filesystem that will hold two names differing only in case. Both harnesses",
+    "ask the disk and pass it by where the answer is no, which is most of macOS",
+    "and all of Windows.",
+    "",
     "What is not covered, and in every case because it provably cannot be — each",
     "of these was cut out of the module and every scenario stayed green:",
     "",
     "- The cap of 300 files is pinned as a count and not a list. The walk stops",
     "  counting before it sorts, so which 300 survive is whatever order the",
     "  filesystem handed back.",
+    "- The round-trip test is reachable in one language only, and the fixture",
+    "  holds both to the same answer anyway. Node's decoder ignores the bits",
+    "  past the last character, so a near-miss token decodes and has to be",
+    "  caught on the way back out; Rust's refuses it outright. Same refusal,",
+    "  a different gate — and cutting the test only shows up on one side.",
+    "- Reading a plain prefix as containment is a mistake one language cannot",
+    "  easily make: Rust compares paths by component, so `downloads-evil` is",
+    "  not inside `downloads` without anyone having to say so. The scenario",
+    "  bites where it can be made, which is the language that compares text.",
     "- Four of the token checks are unreachable as the thing that refuses. The",
     "  alphabet test refuses nothing the round-trip test would not; the empty",
     "  token is already refused by the alphabet test needing one character; a NUL",
@@ -1545,9 +1559,11 @@
       }
     },
     {
-      "id": "caseBreaksATieLowerFirst",
-      "name": "case breaks a tie, the lower-case name first",
-      "comment": null,
+      "id": "anEarlierExtensionComesFirst",
+      "name": "two files of the same name are ordered by extension",
+      "comment": [
+        "`mkv` before `mp4`, which settles it well before case could."
+      ],
       "files": {
         "{{root}}/File.mp4": {
           "bytes": 5
@@ -1571,6 +1587,45 @@
             "token": "RmlsZS5tcDQ",
             "path": "File.mp4",
             "name": "File.mp4",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "caseBreaksATieLowerFirst",
+      "name": "case breaks a tie, the lower-case name first",
+      "comment": [
+        "The only thing separating these two is case, which is also why the",
+        "scenario does not run everywhere: a filesystem that folds case cannot",
+        "hold both files, so the question never arises there. Where it can, the",
+        "answer is the opposite of the code points."
+      ],
+      "needs": "distinctCase",
+      "files": {
+        "{{root}}/File.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/file.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "ZmlsZS5ta3Y",
+            "path": "file.mkv",
+            "name": "file.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "RmlsZS5ta3Y",
+            "path": "File.mkv",
+            "name": "File.mkv",
             "bytes": 5,
             "kind": "video"
           }

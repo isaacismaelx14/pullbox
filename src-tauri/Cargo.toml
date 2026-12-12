@@ -58,11 +58,11 @@ tokio = { version = "1", features = [
   "sync",
   "time",
 ] }
+# base64url is the format of a torrent file's token, and the zip fixtures carry
+# their archives in it so they stay readable in a diff. Already in the lock.
+base64 = "0.21"
 unicode-normalization = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-# The zip fixtures carry their archives as base64 so they stay readable in a
-# diff. Only the tests decode them. Already in the lock.
-base64 = "0.21"

@@ -75,7 +75,7 @@ fn content_type_for(extension: &str) -> &'static str {
 /// What Node's `path.resolve` gives: an absolute path with `.` and `..` folded
 /// away textually, and no question asked of the filesystem. A symlink is left
 /// pointing wherever it points.
-pub(crate) fn resolve(target: &Path) -> PathBuf {
+pub fn resolve(target: &Path) -> PathBuf {
     let absolute = if target.is_absolute() {
         target.to_path_buf()
     } else {

@@ -23,6 +23,7 @@ pub mod tool_install;
 pub mod tool_sources;
 pub mod tools;
 pub mod torrent;
+pub mod torrent_files;
 pub mod track_name;
 pub mod validate;
 pub mod version_pairs;
