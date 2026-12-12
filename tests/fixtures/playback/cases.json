@@ -8,12 +8,23 @@
     "stub is one scenario. The direct path needs both, and reports the",
     "status, the headers and the bytes that actually came out.",
     "",
-    "What is not covered, and what the Rust will not carry either: the",
-    "re-encoding path. It is an HLS session, a running ffmpeg and a",
-    "playlist that grows while the encode does, all of which live in",
-    "hls.ts. The plan that sends a file down that path is pinned here;",
-    "what happens once it gets there is hls.ts's to pin when its turn",
-    "comes.",
+    "The re-encoding path is covered too, now that hls is ported: a playlist, a",
+    "segment, a segment the encoder has not reached, a name it never wrote, and",
+    "an encoder that will not start. ffmpeg is the same shell stub hls uses,",
+    "writing a playlist instead of encoding anything.",
+    "",
+    "One thing the two sides do in different places, and it is a boundary",
+    "rather than a gap. The TypeScript reads the path the player is reading",
+    "from out of the request it was handed; the Rust is given it, because the",
+    "module has no request to read. So the playlist lines being pointed back at",
+    "that path is pinned on both, and working out which path that is stays with",
+    "whoever has the request.",
+    "",
+    "One number in it cannot be held to anything: the bitrate a re-encode falls",
+    "back to when a plan arrives without one. No plan this module makes for",
+    "that path arrives without one, so the fallback is unreachable from the",
+    "outside — and reaching it would mean building a plan by hand, which is not",
+    "something any caller does.",
     "",
     "Nor the content type that is neither video nor audio: every",
     "container the direct path accepts has a type of its own, so the",
@@ -1408,6 +1419,284 @@
           "content-type": "text/plain;charset=UTF-8"
         },
         "body": "That file is no longer on disk."
+      }
+    },
+    {
+      "id": "aPlaylistIsServedForAFileThatNeedsReEncoding",
+      "name": "a file the webview cannot play is answered with a playlist",
+      "comment": [
+        "The lines point back at the path the player is reading from. A",
+        "bare filename would resolve against the route's own directory",
+        "and miss. No length and no range: the playlist grows while the",
+        "encode runs, so a cached copy would freeze playback at whatever",
+        "length it had on the first request."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "segmentBytes": 6
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/vnd.apple.mpegurl"
+        },
+        "body": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\n/stream?seg=seg00000.ts\n"
+      }
+    },
+    {
+      "id": "aSegmentIsServedFromTheSession",
+      "name": "a segment named by the playlist is served",
+      "comment": [
+        "A small complete file, which is the whole reason this path is",
+        "HLS: it ranges fine, where a live encode has no length to range",
+        "over at all."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "segmentBytes": 6
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "segment": "seg00000.ts",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-length": "6",
+          "content-type": "video/mp2t"
+        },
+        "body": "xxxxxx"
+      }
+    },
+    {
+      "id": "aSegmentTheEncoderHasNotReachedIsNotThere",
+      "name": "a segment that has not been written is refused",
+      "comment": [
+        "The player read ahead of the encoder, which is a miss rather",
+        "than an error: it asks again."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "segmentBytes": 6
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "segment": "seg00042.ts",
+      "expect": {
+        "status": 404,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "No such segment."
+      }
+    },
+    {
+      "id": "anEmptySegmentParameterIsStillASegmentRequest",
+      "name": "asking for a segment by no name is not asking for the playlist",
+      "comment": [
+        "The parameter being there at all is what decides, not what is in it: a",
+        "player that sends an empty one is asking for a segment and is told there",
+        "is no such thing, rather than being handed the playlist it did not ask",
+        "for."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "segmentBytes": 6
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "segment": "",
+      "expect": {
+        "status": 404,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "No such segment."
+      }
+    },
+    {
+      "id": "aSegmentNameOfTheWrongShapeIsRefused",
+      "name": "a segment name the encoder did not write is refused",
+      "comment": [
+        "The name comes off the wire, and the only shape read back is the",
+        "one the encoder writes, so nothing can traverse out of the",
+        "session folder. Answered as a miss, which tells an attacker",
+        "nothing it did not already know."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "segmentBytes": 6
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "segment": "../../etc/passwd",
+      "expect": {
+        "status": 404,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "No such segment."
+      }
+    },
+    {
+      "id": "anEncoderThatCannotStartIsReported",
+      "name": "a file the encoder refuses is reported rather than hung on",
+      "comment": [
+        "Straight through from hls, which is where the judgement was",
+        "made: the encoder died before naming a segment."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ffmpeg": {
+        "exit": 1
+      },
+      "ask": "transcode",
+      "file": "{{root}}/clip.mkv",
+      "header": null,
+      "expect": {
+        "status": 500,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "That file could not be converted."
       }
     },
     {

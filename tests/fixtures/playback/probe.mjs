@@ -36,14 +36,20 @@ if (scenario.ask === "range") {
   answer = { range };
 } else if (scenario.ask === "plan") {
   answer = { plan: await playback.planPlayback(absolute(scenario.file)) };
-} else if (scenario.ask === "direct") {
-  const request = new Request("http://localhost/stream", {
+} else if (scenario.ask === "direct" || scenario.ask === "transcode") {
+  const query =
+    scenario.segment === undefined
+      ? ""
+      : `?seg=${encodeURIComponent(scenario.segment)}`;
+  const request = new Request(`http://localhost/stream${query}`, {
     headers: scenario.header ? { range: scenario.header } : {},
   });
   const response = await playback.playbackResponse(
     request,
     absolute(scenario.file),
   );
+  // The playlist's own lines point back at the path the player is reading
+  // from, which is this one.
   answer = {
     status: response.status,
     headers: Object.fromEntries(
@@ -59,3 +65,6 @@ if (scenario.ask === "range") {
 }
 
 process.stdout.write(JSON.stringify(answer));
+// A re-encoding scenario leaves an encoder running, and a spawned child holds
+// this process open. Nothing is waiting on it: the answer is already out.
+process.exit(0);

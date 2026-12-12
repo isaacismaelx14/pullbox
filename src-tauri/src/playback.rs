@@ -6,10 +6,10 @@
 //! app writes above 1080p. So a file is either handed over untouched, when the
 //! webview can already play it, or re-encoded to H.264 on the way out.
 //!
-//! What is here is the deciding and the handing over. The re-encoding path is
-//! an HLS session, a running ffmpeg and a playlist that grows while the encode
-//! does; it arrives with `hls`, and until then a transcode plan is something
-//! this module describes rather than carries out.
+//! What is here is the deciding, the handing over, and the sending of a player
+//! to an HLS session for anything the webview cannot play as it is. See `hls`
+//! for why a piped fragmented mp4 cannot work: the webview demands a `206` on
+//! every media request, and a live encode has no length to range over.
 //!
 //! The answer to a direct request is described rather than sent: a status, the
 //! headers, and which bytes belong in the body. The transport is the caller's,
@@ -25,6 +25,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::hls::Sessions;
 use crate::spawn::{self, Outcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,27 +361,34 @@ pub fn parse_byte_range(header: Option<&str>, size: i64) -> ByteRange {
     ByteRange::Span { start, end }
 }
 
-/// Which bytes of the file belong in the body.
+/// What belongs in the body.
+///
+/// The two file-shaped answers name bytes rather than carrying them: the
+/// direct path hands over whole files, and reading one into memory in order to
+/// describe it would defeat the point of describing it. The re-encoding path
+/// has already read everything it has to give.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum DirectBody {
+pub enum Body {
     Whole,
     Slice {
         start: i64,
         end: i64,
     },
-    /// Plain text, for an answer that carries no media.
-    Message(String),
+    /// Text: a message, or a playlist.
+    Text(String),
+    /// A segment, already read.
+    Bytes(Vec<u8>),
 }
 
 /// A described response: the caller owns the transport.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DirectAnswer {
+pub struct Answer {
     pub status: u16,
     /// Lower-cased names, in the order a reader would want them.
     pub headers: Vec<(String, String)>,
-    pub body: DirectBody,
+    pub body: Body,
 }
 
 fn headers(pairs: &[(&str, String)]) -> Vec<(String, String)> {
@@ -395,23 +403,35 @@ fn headers(pairs: &[(&str, String)]) -> Vec<(String, String)> {
 /// underneath has to say what it is sending.
 const TEXT: &str = "text/plain;charset=UTF-8";
 
-pub fn direct_answer(file_path: &Path, range_header: Option<&str>) -> DirectAnswer {
+/// What a media request carries, beyond the file it is asking about.
+pub struct Asked<'a> {
+    /// The `Range` header, if the player sent one.
+    pub range: Option<&'a str>,
+    /// The `seg` query parameter: a segment is being asked for rather than the
+    /// playlist that names them.
+    pub segment: Option<&'a str>,
+    /// The path the player is reading from, which the playlist's own lines are
+    /// rewritten to point back at.
+    pub stream_path: &'a str,
+}
+
+pub fn direct(file_path: &Path, range_header: Option<&str>) -> Answer {
     let Some(size) = std::fs::metadata(file_path)
         .ok()
         .filter(std::fs::Metadata::is_file)
         .map(|found| found.len() as i64)
     else {
-        return DirectAnswer {
+        return Answer {
             status: 410,
             headers: headers(&[("content-type", TEXT.to_string())]),
-            body: DirectBody::Message("That file is no longer on disk.".to_string()),
+            body: Body::Text("That file is no longer on disk.".to_string()),
         };
     };
 
     let content_type = content_type_for(&extension_of(file_path));
 
     match parse_byte_range(range_header, size) {
-        ByteRange::Unsatisfiable => DirectAnswer {
+        ByteRange::Unsatisfiable => Answer {
             status: 416,
             headers: headers(&[
                 ("accept-ranges", "bytes".to_string()),
@@ -419,9 +439,9 @@ pub fn direct_answer(file_path: &Path, range_header: Option<&str>) -> DirectAnsw
                 ("content-range", format!("bytes */{size}")),
                 ("content-type", TEXT.to_string()),
             ]),
-            body: DirectBody::Message("That range is outside the file.".to_string()),
+            body: Body::Text("That range is outside the file.".to_string()),
         },
-        ByteRange::Span { start, end } => DirectAnswer {
+        ByteRange::Span { start, end } => Answer {
             status: 206,
             headers: headers(&[
                 ("accept-ranges", "bytes".to_string()),
@@ -430,9 +450,9 @@ pub fn direct_answer(file_path: &Path, range_header: Option<&str>) -> DirectAnsw
                 ("content-range", format!("bytes {start}-{end}/{size}")),
                 ("content-type", content_type.to_string()),
             ]),
-            body: DirectBody::Slice { start, end },
+            body: Body::Slice { start, end },
         },
-        ByteRange::Absent => DirectAnswer {
+        ByteRange::Absent => Answer {
             status: 200,
             headers: headers(&[
                 ("accept-ranges", "bytes".to_string()),
@@ -440,7 +460,99 @@ pub fn direct_answer(file_path: &Path, range_header: Option<&str>) -> DirectAnsw
                 ("content-length", size.to_string()),
                 ("content-type", content_type.to_string()),
             ]),
-            body: DirectBody::Whole,
+            body: Body::Whole,
         },
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transcode path                                                             */
+/* -------------------------------------------------------------------------- */
+
+/// Serves a file the webview cannot play as it is, out of an HLS session.
+///
+/// The playlist and the segments both come from the same session, which is
+/// started on the first request and reused by every one after it — the player
+/// re-reads the playlist as it grows, and a session per poll would mean an
+/// encoder per poll.
+pub fn transcode(
+    sessions: &Sessions,
+    ffmpeg: &str,
+    file_path: &Path,
+    plan: &PlaybackPlan,
+    asked: &Asked<'_>,
+    now: &dyn Fn() -> i64,
+) -> Answer {
+    // 6000 is the ceiling this app writes at, and the answer when a plan
+    // arrived without one. No plan this module makes for the re-encoding path
+    // does, which is why nothing can hold that number to anything.
+    let kbps = plan.video_bitrate_kbps.unwrap_or(6000);
+
+    let session = match sessions.ensure(ffmpeg, file_path, kbps, now) {
+        Ok(session) => session,
+        Err(why) => {
+            return Answer {
+                status: 500,
+                headers: headers(&[("content-type", TEXT.to_string())]),
+                body: Body::Text(why),
+            };
+        }
+    };
+
+    if let Some(name) = asked.segment {
+        let Some(bytes) = session.read_segment(name, now()) else {
+            return Answer {
+                status: 404,
+                headers: headers(&[("content-type", TEXT.to_string())]),
+                body: Body::Text("No such segment.".to_string()),
+            };
+        };
+        return Answer {
+            status: 200,
+            headers: headers(&[
+                ("cache-control", "no-store".to_string()),
+                ("content-length", bytes.len().to_string()),
+                ("content-type", "video/mp2t".to_string()),
+            ]),
+            body: Body::Bytes(bytes),
+        };
+    }
+
+    let Some(playlist) = session.read_playlist(asked.stream_path, now()) else {
+        return Answer {
+            status: 500,
+            headers: headers(&[("content-type", TEXT.to_string())]),
+            body: Body::Text("Could not convert that file.".to_string()),
+        };
+    };
+    Answer {
+        status: 200,
+        headers: headers(&[
+            // The playlist grows while the encode runs, so a cached copy would
+            // freeze playback at whatever length it had on the first request.
+            ("cache-control", "no-store".to_string()),
+            ("content-type", "application/vnd.apple.mpegurl".to_string()),
+        ]),
+        body: Body::Text(playlist),
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Entry point                                                                */
+/* -------------------------------------------------------------------------- */
+
+/// Plans, then answers the way the plan says to.
+pub fn answer(
+    sessions: &Sessions,
+    ffprobe: &str,
+    ffmpeg: &str,
+    file_path: &Path,
+    asked: &Asked<'_>,
+    now: &dyn Fn() -> i64,
+) -> Answer {
+    let plan = plan_playback(ffprobe, file_path);
+    match plan.mode {
+        PlaybackMode::Direct => direct(file_path, asked.range),
+        PlaybackMode::Transcode => transcode(sessions, ffmpeg, file_path, &plan, asked, now),
     }
 }

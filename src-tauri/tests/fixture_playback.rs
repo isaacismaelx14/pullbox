@@ -12,14 +12,44 @@
 
 use std::path::{Path, PathBuf};
 
-use pullbox_lib::playback::{self, ByteRange, DirectBody};
+use pullbox_lib::hls::Sessions;
+use pullbox_lib::playback::{self, Asked, Body, ByteRange};
 use serde_json::{Value, json};
 
 mod common;
-use common::{whole_numbers, write_stub};
+use common::{whole_numbers, write_ffmpeg_stub, write_stub};
 
 fn tidy(root: &Path, spelled: &str) -> PathBuf {
     PathBuf::from(spelled.replace("{{root}}", &root.to_string_lossy()))
+}
+
+/// An answer as the TypeScript's own route reports it: the status, the headers
+/// it set, and the bytes that actually came out.
+fn rendered(answer: &playback::Answer, file: &Path) -> Value {
+    let body = match &answer.body {
+        Body::Bytes(bytes) => String::from_utf8(bytes.clone()).expect("the fixture writes text"),
+        Body::Text(text) => text.clone(),
+        Body::Whole => String::from_utf8(std::fs::read(file).expect("the file is readable"))
+            .expect("the fixture writes text"),
+        Body::Slice { start, end } => {
+            let whole = std::fs::read(file).expect("the file is readable");
+            // Inclusive at both ends, and an end before the start is an empty
+            // body rather than a panic.
+            let from = (*start).max(0) as usize;
+            let upto = ((*end + 1).max(*start) as usize).min(whole.len());
+            String::from_utf8(whole[from.min(upto)..upto].to_vec())
+                .expect("the fixture writes text")
+        }
+    };
+    json!({
+        "status": answer.status,
+        "headers": answer
+            .headers
+            .iter()
+            .map(|(name, value)| (name.clone(), json!(value)))
+            .collect::<serde_json::Map<String, Value>>(),
+        "body": body,
+    })
 }
 
 fn reported(range: &ByteRange) -> Value {
@@ -84,6 +114,41 @@ fn matches_the_typescript_fixtures() {
                 let file = tidy(&root, spec["file"].as_str().expect("a file"));
                 json!({ "plan": playback::plan_playback(&ffprobe, &file) })
             }
+            "transcode" => {
+                let file = tidy(&root, spec["file"].as_str().expect("a file"));
+                let encoder = root.join("ffmpeg");
+                write_ffmpeg_stub(&encoder, spec.get("ffmpeg"));
+                let runs = root.join("runs");
+                std::fs::create_dir_all(&runs).expect("the run folder");
+                // The module asks the environment where to put its session
+                // folders, and this is the one honest way to answer per
+                // scenario. The stub claims its run number under STUB_RUNS,
+                // which nothing here counts.
+                unsafe {
+                    std::env::set_var("TMPDIR", &root);
+                    std::env::set_var("STUB_RUNS", &runs);
+                }
+
+                let sessions = Sessions::new();
+                let asked = Asked {
+                    range: header,
+                    segment: spec["segment"].as_str(),
+                    stream_path: "/stream",
+                };
+                // Through the entry point, as the TypeScript goes: the plan and
+                // the dispatch on it are part of what is being pinned.
+                let answer = playback::answer(
+                    &sessions,
+                    &ffprobe,
+                    &encoder.to_string_lossy(),
+                    &file,
+                    &asked,
+                    &|| 1_700_000_000_000,
+                );
+                let rendered = rendered(&answer, &file);
+                sessions.destroy_all();
+                rendered
+            }
             "direct" => {
                 let file = tidy(&root, spec["file"].as_str().expect("a file"));
                 // The TypeScript reaches the direct path through its entry
@@ -99,32 +164,7 @@ fn matches_the_typescript_fixtures() {
                     playback::PlaybackMode::Direct,
                     "{id}: asks for the direct answer to a file the plan would re-encode"
                 );
-                let answer = playback::direct_answer(&file, header);
-                let body = match &answer.body {
-                    DirectBody::Message(text) => text.clone(),
-                    DirectBody::Whole => {
-                        String::from_utf8(std::fs::read(&file).expect("the file is readable"))
-                            .expect("the fixture writes text")
-                    }
-                    DirectBody::Slice { start, end } => {
-                        let whole = std::fs::read(&file).expect("the file is readable");
-                        // Inclusive at both ends, and an end before the start
-                        // is an empty body rather than a panic.
-                        let from = (*start).max(0) as usize;
-                        let upto = ((*end + 1).max(*start) as usize).min(whole.len());
-                        String::from_utf8(whole[from.min(upto)..upto].to_vec())
-                            .expect("the fixture writes text")
-                    }
-                };
-                json!({
-                    "status": answer.status,
-                    "headers": answer
-                        .headers
-                        .iter()
-                        .map(|(name, value)| (name.clone(), json!(value)))
-                        .collect::<serde_json::Map<String, Value>>(),
-                    "body": body,
-                })
+                rendered(&playback::direct(&file, header), &file)
             }
             other => panic!("{id}: the harness does not know how to ask \"{other}\""),
         };

@@ -15,6 +15,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ffprobeStub } from "../ffprobe-stub.mjs";
+import { ffmpegStub } from "../hls/ffmpeg-stub.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cases = JSON.parse(
@@ -49,6 +50,15 @@ for (const scenario of cases.scenarios) {
       await fs.writeFile(stub, ffprobeStub(scenario.probes));
       await fs.chmod(stub, 0o755);
 
+      // The re-encoding path reaches hls, which spawns one of these. The runs
+      // folder is where it claims its number; nothing here counts them, but
+      // the stub does not know that.
+      const encoder = path.join(root, "ffmpeg");
+      const runs = path.join(root, "runs");
+      await fs.mkdir(runs, { recursive: true });
+      await fs.writeFile(encoder, ffmpegStub(scenario.ffmpeg));
+      await fs.chmod(encoder, 0o755);
+
       const probe = await run(
         process.execPath,
         [
@@ -62,8 +72,11 @@ for (const scenario of cases.scenarios) {
           PATH: process.env.PATH ?? "",
           HOME: process.env.HOME ?? "",
           NODE_OPTIONS: "",
+          TMPDIR: root,
           PULLBOX_PLAYBACK_DIR: root,
           PULLBOX_FFPROBE: stub,
+          PULLBOX_FFMPEG: encoder,
+          STUB_RUNS: runs,
         },
       );
       assert.equal(probe.code, 0, `the probe failed: ${probe.stderr}`);
