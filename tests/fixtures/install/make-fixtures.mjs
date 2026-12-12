@@ -78,6 +78,28 @@ add(
   Buffer.from(FFPROBE, "utf8"),
 );
 
+/**
+ * Three programs in one archive. No catalog entry publishes such a thing, and
+ * the label's comma branch exists anyway: a break round found that two members
+ * cannot tell `join(", ")` from any other separator, because there is only one
+ * name before the last.
+ */
+add(
+  "trio",
+  "three programs, which is what the comma in a label is for",
+  archive([
+    entry({ name: "tools-1/bin/yt-dlp", content: "#!/bin/sh\necho yt-dlp\n" }),
+    entry({ name: "tools-1/bin/ffmpeg", content: FFMPEG }),
+    entry({ name: "tools-1/bin/ffprobe", content: FFPROBE, method: STORED }),
+  ]).bytes,
+);
+
+add(
+  "ytdlpBin",
+  "what yt-dlp's entry in the trio yields",
+  Buffer.from("#!/bin/sh\necho yt-dlp\n", "utf8"),
+);
+
 /** The same archive with one program missing, which has to be said out loud. */
 add(
   "noProbe",

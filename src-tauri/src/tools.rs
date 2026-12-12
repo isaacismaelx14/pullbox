@@ -107,7 +107,7 @@ pub fn default_tools_dir_for(
     }
 }
 
-fn node_platform() -> &'static str {
+pub fn node_platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",

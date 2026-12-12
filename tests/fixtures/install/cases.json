@@ -981,6 +981,151 @@
           "/v1/yt-dlp.sha256": 1
         }
       }
+    },
+    {
+      "id": "sumsFileHexIsLowered",
+      "name": "an upper-case hash in a sums file matches too",
+      "comment": [
+        "The sibling reader and the sums reader lower their answer",
+        "separately, so pinning one leaves the other free. A break round",
+        "found that: removing the sums branch's lowering changed nothing",
+        "until this scenario existed."
+      ],
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "{{sha256Upper:pair}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1],
+          ["ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "threeMembersAreCommaSeparated",
+      "name": "three programs in one archive are listed with a comma",
+      "comment": [
+        "Nothing in the catalog publishes three, and the branch is there, so",
+        "a port is free to get it wrong. Two members cannot tell the",
+        "separator apart: there is only one name before the last."
+      ],
+      "routes": {
+        "/tools.zip": {
+          "blob": "trio"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:trio}}  tools.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/tools.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "tools.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": "bin/yt-dlp$"
+            },
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["yt-dlp", "ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["yt-dlp, ffmpeg and ffprobe", "download", 1, 1],
+          ["yt-dlp, ffmpeg and ffprobe", "verify", 1, 1],
+          ["yt-dlp, ffmpeg and ffprobe", "extract", 1, 1],
+          ["yt-dlp, ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:trio}}",
+          "lastTotal": "{{bytes:trio}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}",
+          "yt-dlp": "{{sha256:ytdlpBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755",
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/tools.zip": 1,
+          "/sums.txt": 1
+        }
+      }
     }
   ]
 }

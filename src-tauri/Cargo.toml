@@ -38,6 +38,13 @@ librqbit = { version = "9.1.0", default-features = false, features = [
   "disable-upload",
 ] }
 regex = "1"
+# The HTTP client for tool-install. Already in the lock by way of librqbit's
+# UPnP support, and with these features already compiled in: declaring it adds
+# a name here and nothing to the build.
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls",
+  "stream",
+] }
 # Checksums for the downloaded tools. Already in the lock.
 sha2 = "0.11"
 serde = { version = "1.0", features = ["derive"] }

@@ -15,6 +15,7 @@ pub mod lyrics;
 pub mod paths;
 pub mod preferences;
 pub mod spawn;
+pub mod tool_install;
 pub mod tool_sources;
 pub mod tools;
 pub mod torrent;

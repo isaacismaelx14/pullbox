@@ -24,6 +24,18 @@
       "sha256": "cf40c3740d39ca6d602b83b472682d7c2ac44d2b5456531de8a5a38662032e1e",
       "base64": "IyEvYmluL3NoCmVjaG8gZmZwcm9iZQo="
     },
+    "trio": {
+      "note": "three programs, which is what the comma in a label is for",
+      "bytes": 431,
+      "sha256": "fe014453eb6e6dfb2e62941720a4ad3d5fb657ccc68d827b956ad432e8020823",
+      "base64": "UEsDBBQAAAAIAAAAAACowItlGAAAABYAAAASAAAAdG9vbHMtMS9iaW4veXQtZGxwU1bUT8rM0y/O4EpNzshXqCzRTckp4AIAUEsDBBQAAAAIAAAAAACHqNk3GAAAABYAAAASAAAAdG9vbHMtMS9iaW4vZmZtcGVnU1bUT8rM0y/O4EpNzshXSEvLLUhN5wIAUEsDBBQAAAAAAAAAAAB63qcPFwAAABcAAAATAAAAdG9vbHMtMS9iaW4vZmZwcm9iZSMhL2Jpbi9zaAplY2hvIGZmcHJvYmUKUEsBAhQAFAAAAAgAAAAAAKjAi2UYAAAAFgAAABIAAAAAAAAAAAAAAAAAAAAAAHRvb2xzLTEvYmluL3l0LWRscFBLAQIUABQAAAAIAAAAAACHqNk3GAAAABYAAAASAAAAAAAAAAAAAAAAAEgAAAB0b29scy0xL2Jpbi9mZm1wZWdQSwECFAAUAAAAAAAAAAAAet6nDxcAAAAXAAAAEwAAAAAAAAAAAAAAAACQAAAAdG9vbHMtMS9iaW4vZmZwcm9iZVBLBQYAAAAAAwADAMEAAADYAAAAAAA="
+    },
+    "ytdlpBin": {
+      "note": "what yt-dlp's entry in the trio yields",
+      "bytes": 22,
+      "sha256": "1b04f3056e8e18435fde6242b6abcb8482019c443540c0f9a987baa2b702dca7",
+      "base64": "IyEvYmluL3NoCmVjaG8geXQtZGxwCg=="
+    },
     "noProbe": {
       "note": "an archive that carries ffmpeg and no ffprobe",
       "bytes": 164,

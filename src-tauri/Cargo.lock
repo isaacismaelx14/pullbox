@@ -3462,6 +3462,7 @@ dependencies = [
  "indexmap 2.14.2",
  "librqbit",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
