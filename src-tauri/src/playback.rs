@@ -297,10 +297,10 @@ pub enum ByteRange {
     },
 }
 
-/// Signed on purpose. The suffix form counts back from the end, and an empty
-/// file answers a suffix with a span ending one byte before its start. That is
-/// what the TypeScript works out, it is what the caller then reports, and a
-/// port that quietly refused it instead would be a different server.
+/// The arithmetic is signed because it subtracts: a suffix counts back from
+/// the end, and a length longer than the file would take it past the start.
+/// Nothing negative escapes — the clamp catches that one, and the empty file,
+/// which has no last byte to count back to, is refused before any of it.
 static BYTES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^bytes=(\d*)-(\d*)$").expect("BYTES is a valid pattern"));
 
@@ -328,7 +328,8 @@ pub fn parse_byte_range(header: Option<&str>, size: i64) -> ByteRange {
         let Ok(length) = raw_end.parse::<i64>() else {
             return ByteRange::Absent;
         };
-        if length <= 0 {
+        // An empty file has no last byte, so it has no suffix either.
+        if length <= 0 || size == 0 {
             return ByteRange::Unsatisfiable;
         }
         return ByteRange::Span {

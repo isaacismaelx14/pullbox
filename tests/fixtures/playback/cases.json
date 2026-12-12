@@ -178,29 +178,18 @@
       }
     },
     {
-      "id": "aSuffixOnAnEmptyFileCountsPastItsOwnStart",
-      "name": "a suffix on an empty file ends before it begins",
+      "id": "aSuffixOfAnEmptyFileIsUnsatisfiable",
+      "name": "an empty file has no suffix to serve",
       "comment": [
-        "Not a range anyone should be served, and the arithmetic says so: the end",
-        "is the last byte of a file that has none. Both languages work it out the",
-        "same way, which is what this scenario holds them to.",
-        "",
-        "What they do with it afterwards is where they part, and the fixture says",
-        "so rather than hiding it. Handed this span, the TypeScript asks its",
-        "runtime for a read ending at byte minus one and is refused with a",
-        "RangeError, so the request fails. The Rust serves a partial answer of no",
-        "bytes. A port that reproduced the refusal would be panicking on a header",
-        "the client chose, which is worse than answering oddly, so it does not.",
-        "The span itself is pinned; the divergence below it is named, not pinned."
+        "No last byte to count back to. Before this was refused, the span was",
+        "worked out anyway and ended one before it began, and the read that",
+        "followed was refused outright instead of answered."
       ],
       "ask": "range",
       "header": "bytes=-100",
       "size": 0,
       "expect": {
-        "range": {
-          "start": 0,
-          "end": -1
-        }
+        "range": "unsatisfiable"
       }
     },
     {
@@ -1300,6 +1289,49 @@
           "accept-ranges": "bytes",
           "cache-control": "no-store",
           "content-range": "bytes */20",
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "That range is outside the file."
+      }
+    },
+    {
+      "id": "anEmptyFileRefusesASuffixOnTheWire",
+      "name": "an empty file refuses a suffix with its own length",
+      "comment": [
+        "What the refusal looks like once it leaves: nought is the",
+        "length the player is told to ask within."
+      ],
+      "files": {
+        "{{root}}/empty.mp4": {
+          "bytes": 0
+        }
+      },
+      "probes": {
+        "empty.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/empty.mp4",
+      "header": "bytes=-100",
+      "expect": {
+        "status": 416,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-range": "bytes */0",
           "content-type": "text/plain;charset=UTF-8"
         },
         "body": "That range is outside the file."

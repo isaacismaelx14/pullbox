@@ -223,7 +223,10 @@ export function parseByteRange(
 
   if (rawStart === "") {
     const length = Number(rawEnd);
-    if (length <= 0) return "unsatisfiable";
+    // An empty file has no last byte, so it has no suffix either. Without the
+    // second half of this test the span would end one before it began, and the
+    // read that followed would be refused outright rather than answered.
+    if (length <= 0 || size === 0) return "unsatisfiable";
     return { start: Math.max(0, size - length), end: size - 1 };
   }
 
