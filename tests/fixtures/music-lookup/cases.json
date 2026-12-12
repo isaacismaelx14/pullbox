@@ -1,0 +1,1736 @@
+{
+  "$comment": [
+    "The three modules that talk to the outside world: Deezer's search,",
+    "MusicBrainz's search and cover fetch, and the lookup that tries the memo,",
+    "then one, then the other.",
+    "",
+    "Nothing here reaches the network. `fetch` is replaced on `globalThis` before",
+    "the module under test is imported, which is why none of these three needed a",
+    "seam added to its source: they call `fetch` by its global name at the moment",
+    "of the call. The Rust takes a sender as an argument instead, because there is",
+    "no global to replace there.",
+    "",
+    "Every request is pinned, not only every answer. For these modules the request",
+    "IS most of the behaviour: which host, which query, which headers, how many",
+    "calls and in what order. A fixture that checked only the parsed result would",
+    "miss the half that can leak what a user is listening to, get the client",
+    "blocked, or spend a rationed budget twice over.",
+    "",
+    "The clock is replaced too, and `setTimeout` with it, so the",
+    "one-request-per-second budget can be watched being spent without spending the",
+    "seconds. The waits a scenario reports are what the limiter asked for.",
+    "",
+    "Two things are deliberately read as 'eventually' rather than 'already':",
+    "",
+    "- The memo is written without being awaited, on purpose, so that a failed",
+    "  write only costs the next lookup its shortcut. A scenario waits for the",
+    "  file to land rather than assuming it has, and one that expects no memo",
+    "  waits the whole deadline out before saying so. A port is free to write it",
+    "  before returning; what is pinned is that the key is there afterwards.",
+    "- A cover's size is checked twice, once against what the server declared and",
+    "  once against what it actually sent. The second check is the one that holds:",
+    "  a server is free to lie, and twelve megabytes of the same byte is a number",
+    "  in this file rather than data.",
+    "",
+    "What is not covered:",
+    "",
+    "- The request timeouts. Both modules hand `AbortSignal.timeout` to `fetch`,",
+    "  and the stub that answers for `fetch` is the thing that would have to",
+    "  honour it. Pinning it would be pinning the stub.",
+    "- Deezer's own ranking. The rank kept here is the position Deezer sent, and",
+    "  what put a result in that position is theirs, not this code's."
+  ],
+  "scenarios": [
+    {
+      "id": "aTypicalSearchAsksForArtistAndTitle",
+      "name": "a search asks Deezer for the artist and the title as one phrase",
+      "comment": [
+        "The album is deliberately left out of the terms: as loose text it drags",
+        "the ranking towards compilations and lullaby covers."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"Feeling Good\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965-05-01\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone",
+        "album": "I Put A Spell"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "Feeling Good",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Nina%20Simone%20Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aLookupWithNoTitleAsksNothing",
+      "name": "a lookup with no title sends no request at all",
+      "answers": [],
+      "ask": "deezer",
+      "query": {
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": []
+      }
+    },
+    {
+      "id": "aLookupWithNoArtistSearchesTheTitleAlone",
+      "name": "a lookup with no artist searches the title on its own",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": []}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "Feeling Good"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "theRankIsTheOrderDeezerSentThem",
+      "name": "the rank preserves the order Deezer ranked them in",
+      "comment": [
+        "Deezer publishes no comparable score, so position is the only signal",
+        "there is, and it is kept as one so the order survives downstream."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"One\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 2, \"title\": \"Two\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 3, \"title\": \"Three\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "One",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          },
+          {
+            "id": "deezer:2",
+            "title": "Two",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 7
+          },
+          {
+            "id": "deezer:3",
+            "title": "Three",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 6
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "oneAlbumIsAskedForOnceHoweverManyTracksShareIt",
+      "name": "an album backing several tracks is asked about once",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"One\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"A\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 2, \"title\": \"Two\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"A\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 3, \"title\": \"Three\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"20\", \"title\": \"B\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965-01-01\"}"
+        },
+        {
+          "match": "/album/20",
+          "body": "{\"release_date\": \"1972-01-01\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "One",
+            "artist": "Nina",
+            "album": "A",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          },
+          {
+            "id": "deezer:2",
+            "title": "Two",
+            "artist": "Nina",
+            "album": "A",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 7
+          },
+          {
+            "id": "deezer:3",
+            "title": "Three",
+            "artist": "Nina",
+            "album": "B",
+            "year": "1972",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 6
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/20",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "onlyTheFirstFewHitsAreWorthAnExtraCall",
+      "name": "only the first few hits are worth a second call for their year",
+      "comment": [
+        "The rest are rarely the one picked, and each year costs a round trip."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"T1\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"A1\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 2, \"title\": \"T2\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"20\", \"title\": \"A2\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 3, \"title\": \"T3\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"30\", \"title\": \"A3\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 4, \"title\": \"T4\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"40\", \"title\": \"A4\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 5, \"title\": \"T5\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"50\", \"title\": \"A5\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}, {\"id\": 6, \"title\": \"T6\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"60\", \"title\": \"A6\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1961-01-01\"}"
+        },
+        {
+          "match": "/album/20",
+          "body": "{\"release_date\": \"1962-01-01\"}"
+        },
+        {
+          "match": "/album/30",
+          "body": "{\"release_date\": \"1963-01-01\"}"
+        },
+        {
+          "match": "/album/40",
+          "body": "{\"release_date\": \"1964-01-01\"}"
+        },
+        {
+          "match": "/album/50",
+          "body": "{\"release_date\": \"1965-01-01\"}"
+        },
+        {
+          "match": "/album/60",
+          "body": "{\"release_date\": \"1966-01-01\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "T1",
+            "artist": "Nina",
+            "album": "A1",
+            "year": "1961",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          },
+          {
+            "id": "deezer:2",
+            "title": "T2",
+            "artist": "Nina",
+            "album": "A2",
+            "year": "1962",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 7
+          },
+          {
+            "id": "deezer:3",
+            "title": "T3",
+            "artist": "Nina",
+            "album": "A3",
+            "year": "1963",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 6
+          },
+          {
+            "id": "deezer:4",
+            "title": "T4",
+            "artist": "Nina",
+            "album": "A4",
+            "year": "1964",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 5
+          },
+          {
+            "id": "deezer:5",
+            "title": "T5",
+            "artist": "Nina",
+            "album": "A5",
+            "year": null,
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 4
+          },
+          {
+            "id": "deezer:6",
+            "title": "T6",
+            "artist": "Nina",
+            "album": "A6",
+            "year": null,
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 3
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/20",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/30",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/40",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "theYearsComeFromTheFirstFewHitsNotTheFirstFewAlbums",
+      "name": "the years are asked about the first few hits, not the first few albums",
+      "comment": [
+        "Four tracks off one record and a fifth off another: the extra call is",
+        "spent on the record behind the hits worth dating, and the fifth track",
+        "goes undated. Deduplicating first and then counting would date it too,",
+        "which is one more round trip for a hit that is rarely the one picked."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"T1\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"10\", \"title\": \"A10\"}}, {\"id\": 2, \"title\": \"T2\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"10\", \"title\": \"A10\"}}, {\"id\": 3, \"title\": \"T3\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"10\", \"title\": \"A10\"}}, {\"id\": 4, \"title\": \"T4\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"10\", \"title\": \"A10\"}}, {\"id\": 5, \"title\": \"T5\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"20\", \"title\": \"A20\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965-01-01\"}"
+        },
+        {
+          "match": "/album/20",
+          "body": "{\"release_date\": \"1972-01-01\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "T1",
+            "artist": "N",
+            "album": "A10",
+            "year": "1965",
+            "coverUrl": null,
+            "score": 8
+          },
+          {
+            "id": "deezer:2",
+            "title": "T2",
+            "artist": "N",
+            "album": "A10",
+            "year": "1965",
+            "coverUrl": null,
+            "score": 7
+          },
+          {
+            "id": "deezer:3",
+            "title": "T3",
+            "artist": "N",
+            "album": "A10",
+            "year": "1965",
+            "coverUrl": null,
+            "score": 6
+          },
+          {
+            "id": "deezer:4",
+            "title": "T4",
+            "artist": "N",
+            "album": "A10",
+            "year": "1965",
+            "coverUrl": null,
+            "score": 5
+          },
+          {
+            "id": "deezer:5",
+            "title": "T5",
+            "artist": "N",
+            "album": "A20",
+            "year": null,
+            "coverUrl": null,
+            "score": 4
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anAlbumThatWillNotAnswerCostsOnlyItsYear",
+      "name": "an album that will not answer costs its year and nothing else",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"One\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "status": 500,
+          "body": "no"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "One",
+            "artist": "Nina",
+            "album": "Album",
+            "year": null,
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aRowWithNoIdOrNoTitleIsDropped",
+      "name": "a result with no id or no title is dropped",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"title\": \"No id\"}, {\"id\": 2}, {\"id\": 3, \"title\": \"Kept\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:3",
+            "title": "Kept",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 6
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "theLargerCoverIsPreferred",
+      "name": "the larger cover is preferred, with the smaller as a fallback",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"Big only\", \"artist\": {\"name\": \"N\"}, \"album\": {\"id\": \"10\", \"title\": \"A\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "Big only",
+            "artist": "N",
+            "album": "A",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/big.jpg",
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aSearchThatWillNotAnswerIsReported",
+      "name": "a search Deezer will not answer is reported",
+      "comment": [
+        "This one does reach the caller, because music-metadata is the layer that",
+        "decides what to do about it."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "status": 502,
+          "body": "nope"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "failed": "Deezer did not answer that lookup.",
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aBodyThatNamesNoResultsIsEmpty",
+      "name": "a body with no results in it is empty rather than an error",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"total\": 0}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aNumericIdBecomesText",
+      "name": "an id that arrives as a number becomes text",
+      "comment": [
+        "Deezer sends numbers; the id goes into a React key and a URL."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1234567, \"title\": \"T\", \"album\": {\"id\": 99, \"title\": \"A\"}}]}"
+        },
+        {
+          "match": "/album/99",
+          "body": "{\"release_date\": \"2001-02-03\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1234567",
+            "title": "T",
+            "artist": null,
+            "album": "A",
+            "year": "2001",
+            "coverUrl": null,
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/99",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "theYearIsTheFirstFourDigitRunOfTheDate",
+      "name": "the year is the first run of four digits in the date",
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 1, \"title\": \"T\", \"artist\": {\"name\": \"Nina\"}, \"album\": {\"id\": \"10\", \"title\": \"Album\", \"cover_xl\": \"https://cdn-images.dzcdn.net/xl.jpg\", \"cover_big\": \"https://cdn-images.dzcdn.net/big.jpg\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"released 1965-05 (remaster 2001)\"}"
+        }
+      ],
+      "ask": "deezer",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:1",
+            "title": "T",
+            "artist": "Nina",
+            "album": "Album",
+            "year": "1965",
+            "coverUrl": "https://cdn-images.dzcdn.net/xl.jpg",
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=x&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFullQueryBecomesThreeLuceneTerms",
+      "name": "a query with all three fields becomes three Lucene terms joined by AND",
+      "comment": [
+        "Quoted, so a multi-word title is one term rather than three loose words."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"Feeling Good\", \"score\": 95, \"artist-credit\": [{\"name\": \"Nina Simone\"}], \"releases\": [{\"id\": \"rel-1\", \"title\": \"I Put A Spell On You\", \"date\": \"1965-06-07\", \"release-group\": {\"id\": \"grp-1\", \"primary-type\": \"Album\"}}]}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone",
+        "album": "I Put A Spell On You"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "Feeling Good",
+            "artist": "Nina Simone",
+            "album": "I Put A Spell On You",
+            "year": "1965",
+            "coverUrl": "https://coverartarchive.org/release/rel-1/front-500",
+            "score": 95
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Feeling%20Good%22%20AND%20artist%3A%22Nina%20Simone%22%20AND%20release%3A%22I%20Put%20A%20Spell%20On%20You%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "theAgentCarriesAContactWhenThereIsOne",
+      "name": "the agent string carries a contact when one is configured",
+      "comment": [
+        "Their policy asks for a way to reach whoever runs the client and throttles",
+        "harder when there is none. It identifies the program and never the person."
+      ],
+      "contact": "https://example.invalid/pullbox",
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": []}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool; https://example.invalid/pullbox)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "luceneSyntaxInsideATitleIsEscaped",
+      "name": "a title that reads as Lucene syntax is escaped into a search term",
+      "comment": ["A track called \"C++ (Pt. 2)\" is a term, not a query."],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": []}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "C++ (Pt. 2)"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22C%5C%2B%5C%2B%20%5C(Pt.%202%5C)%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "aVeryLongValueIsCutShort",
+      "name": "a value longer than two hundred characters is cut short",
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": []}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "aQueryWithNothingInItAsksNothing",
+      "name": "a query with nothing usable in it sends no request",
+      "answers": [],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "   ",
+        "artist": null
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [],
+        "rests": []
+      }
+    },
+    {
+      "id": "anAlbumReleaseBeatsACompilation",
+      "name": "an album release is preferred over whatever is listed first",
+      "comment": [
+        "Someone correcting a track's credits almost always wants the record it",
+        "came from rather than the first radio mix the archive happens to list."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"T\", \"releases\": [{\"id\": \"rel-single\", \"title\": \"Single\", \"date\": \"1999\", \"release-group\": {\"id\": \"g1\", \"primary-type\": \"Single\"}}, {\"id\": \"rel-album\", \"title\": \"The Album\", \"date\": \"1965\", \"release-group\": {\"id\": \"g2\", \"primary-type\": \"Album\"}}]}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "T",
+            "artist": null,
+            "album": "The Album",
+            "year": "1965",
+            "coverUrl": "https://coverartarchive.org/release/rel-album/front-500",
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "withNoAlbumTheFirstReleaseStands",
+      "name": "with no album among them the first release stands",
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"T\", \"releases\": [{\"id\": \"rel-1\", \"title\": \"Single\", \"date\": \"1999\", \"release-group\": {\"id\": \"g1\", \"primary-type\": \"Single\"}}]}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "T",
+            "artist": null,
+            "album": "Single",
+            "year": "1999",
+            "coverUrl": "https://coverartarchive.org/release/rel-1/front-500",
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "severalCreditsAreJoined",
+      "name": "several artist credits are joined into one line",
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"T\", \"artist-credit\": [{\"name\": \"A\"}, {\"name\": null}, {\"name\": \"B\"}]}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "T",
+            "artist": "A, B",
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "theCoverFallsBackToTheReleaseGroup",
+      "name": "with no release id the cover is looked for by release group",
+      "comment": [
+        "The archive answers 404 when there is no cover either way, which is why",
+        "a link is worth offering on a guess."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"T\", \"releases\": [{\"title\": \"A\", \"release-group\": {\"id\": \"grp-9\", \"primary-type\": \"Album\"}}]}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "T",
+            "artist": null,
+            "album": "A",
+            "year": null,
+            "coverUrl": "https://coverartarchive.org/release-group/grp-9/front-500",
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "aRecordingWithNoIdOrTitleIsDropped",
+      "name": "a recording with no id or no title is dropped",
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"title\": \"No id\"}, {\"id\": \"x\"}, {\"id\": \"mbid-1\", \"title\": \"Kept\"}]}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "Kept",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "aSecondLookupWaitsOutTheBudget",
+      "name": "a second lookup waits out the one-request-per-second budget",
+      "comment": [
+        "Enforced here rather than hoped for in the UI, because one request per",
+        "second is the condition for using the service at all. 1100ms leaves room",
+        "for clock drift."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": []}"
+        }
+      ],
+      "ask": "musicbrainz",
+      "queries": [
+        {
+          "track": "one"
+        },
+        {
+          "track": "two"
+        }
+      ],
+      "expect": {
+        "suggestions": [[], []],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22one%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          },
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22two%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": [1100]
+      }
+    },
+    {
+      "id": "beingAskedToSlowDownBuysOneRetry",
+      "name": "being asked to slow down buys exactly one more attempt",
+      "comment": [
+        "503 is how MusicBrainz says ease off, and backing down is the documented",
+        "response. Two polite attempts, never a loop — and the penalty goes on the",
+        "shared queue, so everything behind this call waits too."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "status": 503,
+          "body": "slow down"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "failed": "MusicBrainz is asking us to slow down. Try again shortly.",
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          },
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": [3600]
+      }
+    },
+    {
+      "id": "aRefusalThatIsNotAThrottleIsReported",
+      "name": "a refusal that is not a throttle is reported as one lookup",
+      "answers": [
+        {
+          "match": "/recording",
+          "status": 500,
+          "body": "broken"
+        }
+      ],
+      "ask": "musicbrainz",
+      "query": {
+        "track": "x"
+      },
+      "expect": {
+        "failed": "MusicBrainz did not answer that lookup.",
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22x%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "rests": []
+      }
+    },
+    {
+      "id": "aCoverFromTheArchiveIsFetched",
+      "name": "a cover on the archive is fetched and sniffed",
+      "comment": [
+        "The bytes are checked to be an actual image before they are handed to",
+        "ffmpeg, whatever the server says they are."
+      ],
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "bytes": "/9j/4EpGSUYAAAAAAAAAAA==",
+          "headers": {
+            "content-type": "text/html"
+          }
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "cover": {
+          "bytes": 16,
+          "contentType": "image/jpeg"
+        },
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aPngIsRecognisedToo",
+      "name": "a PNG is recognised too",
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "bytes": "iVBORw0KGgoAAAAAAAAAAA=="
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "cover": {
+          "bytes": 16,
+          "contentType": "image/png"
+        },
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aPlainHttpCoverIsRefused",
+      "name": "a cover offered over plain http is refused before any request",
+      "answers": [],
+      "ask": "cover",
+      "link": "http://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "That cover is not on a host Pullbox fetches from.",
+        "requests": []
+      }
+    },
+    {
+      "id": "aHostNotOnTheListIsRefused",
+      "name": "a host that is not on the list is refused before any request",
+      "comment": [
+        "The list stays an allowlist: a URL arriving back through the browser still",
+        "cannot aim this at an arbitrary endpoint."
+      ],
+      "answers": [],
+      "ask": "cover",
+      "link": "https://example.invalid/cover.jpg",
+      "expect": {
+        "failed": "That cover is not on a host Pullbox fetches from.",
+        "requests": []
+      }
+    },
+    {
+      "id": "aSubdomainOfTheArchiveIsAllowed",
+      "name": "a subdomain of the archive is allowed",
+      "answers": [
+        {
+          "match": "ia903004.us.archive.org",
+          "bytes": "/9j/4EpGSUYAAAAAAAAAAA=="
+        }
+      ],
+      "ask": "cover",
+      "link": "https://ia903004.us.archive.org/cover.jpg",
+      "expect": {
+        "cover": {
+          "bytes": 16,
+          "contentType": "image/jpeg"
+        },
+        "requests": [
+          {
+            "url": "https://ia903004.us.archive.org/cover.jpg",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aSubdomainOfDeezersCdnIsAllowed",
+      "name": "a subdomain of Deezer's image CDN is allowed",
+      "comment": [
+        "Which is where the covers on Deezer's own suggestions live."
+      ],
+      "answers": [
+        {
+          "match": "dzcdn.net",
+          "bytes": "iVBORw0KGgoAAAAAAAAAAA=="
+        }
+      ],
+      "ask": "cover",
+      "link": "https://e-cdns-images.dzcdn.net/images/cover/x/1000x1000.jpg",
+      "expect": {
+        "cover": {
+          "bytes": 16,
+          "contentType": "image/png"
+        },
+        "requests": [
+          {
+            "url": "https://e-cdns-images.dzcdn.net/images/cover/x/1000x1000.jpg",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "noCoverForThatReleaseIsItsOwnAnswer",
+      "name": "the archive having no cover is its own answer",
+      "comment": ["A 404 here is ordinary: the link is offered on a guess."],
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "status": 404
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "The archive has no cover for that release.",
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aCoverThatSaysItIsTooLargeIsRefusedUnread",
+      "name": "a cover that declares itself too large is refused without reading it",
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "bytes": "/9j/4EpGSUYAAAAAAAAAAA==",
+          "headers": {
+            "content-length": "12582913"
+          }
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "That cover is too large to embed.",
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aCoverThatTurnsOutTooLargeIsRefusedAfterReading",
+      "name": "a cover that declares nothing and turns out too large is refused after reading",
+      "comment": [
+        "A cover is a picture, not a payload, and a server is free to lie about",
+        "how big one is."
+      ],
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "fill": {
+            "byte": 255,
+            "count": 12582913
+          }
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "That cover is too large to embed.",
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "somethingThatIsNotAnImageIsRefused",
+      "name": "a link that returns something other than a JPEG or PNG is refused",
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "bytes": "R0lGODlhAAAAAAAAAAAAAA==",
+          "headers": {
+            "content-type": "image/gif"
+          }
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "That link did not return a JPEG or PNG.",
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tooFewBytesToTellIsRefused",
+      "name": "too few bytes to tell what they are is refused",
+      "answers": [
+        {
+          "match": "coverartarchive.org",
+          "bytes": "/9j/"
+        }
+      ],
+      "ask": "cover",
+      "link": "https://coverartarchive.org/release/rel-1/front-500",
+      "expect": {
+        "failed": "That link did not return a JPEG or PNG.",
+        "requests": [
+          {
+            "url": "https://coverartarchive.org/release/rel-1/front-500",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "image/*"
+          }
+        ]
+      }
+    },
+    {
+      "id": "somethingThatIsNotALinkIsRefused",
+      "name": "something that is not a link at all is refused",
+      "answers": [],
+      "ask": "cover",
+      "link": "not a link",
+      "expect": {
+        "failed": "That is not a valid cover link.",
+        "requests": []
+      }
+    },
+    {
+      "id": "theMemoAnswersWithoutAskingAnyone",
+      "name": "a lookup already in the memo asks nobody anything",
+      "comment": [
+        "The memo is free, which is why it is first. Nothing goes out at all."
+      ],
+      "cached": {
+        "nina simone|feeling good": {
+          "at": 1699999999000,
+          "suggestions": [
+            {
+              "id": "memo:1",
+              "title": "From the memo",
+              "artist": null,
+              "album": null,
+              "year": null,
+              "coverUrl": null,
+              "score": 0
+            }
+          ]
+        }
+      },
+      "answers": [],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "memo:1",
+            "title": "From the memo",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [],
+        "memo": ["nina simone|feeling good"]
+      }
+    },
+    {
+      "id": "deezerIsAskedFirstAndItsAnswerIsRemembered",
+      "name": "with no memo Deezer is asked first, and its answer is written down",
+      "comment": ["Fast, keyless and ungated, so it carries the common case."],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": [{\"id\": 7, \"title\": \"Feeling Good\", \"artist\": {\"name\": \"Nina Simone\"}, \"album\": {\"id\": \"10\", \"title\": \"I Put A Spell On You\"}}]}"
+        },
+        {
+          "match": "/album/10",
+          "body": "{\"release_date\": \"1965\"}"
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "deezer:7",
+            "title": "Feeling Good",
+            "artist": "Nina Simone",
+            "album": "I Put A Spell On You",
+            "year": "1965",
+            "coverUrl": null,
+            "score": 8
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Nina%20Simone%20Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://api.deezer.com/album/10",
+            "agent": null,
+            "accept": "application/json"
+          }
+        ],
+        "memo": ["nina simone|feeling good"]
+      }
+    },
+    {
+      "id": "anEmptyDeezerFallsThroughToMusicBrainz",
+      "name": "Deezer finding nothing falls through to the deeper catalogue",
+      "comment": ["Which is where MusicBrainz earns the wait it costs."],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": []}"
+        },
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"Feeling Good\"}]}"
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "Feeling Good",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Nina%20Simone%20Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Feeling%20Good%22%20AND%20artist%3A%22Nina%20Simone%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "memo": ["nina simone|feeling good"]
+      }
+    },
+    {
+      "id": "deezerBeingDownIsNoReasonToAnswerNothing",
+      "name": "Deezer being down is no reason to answer nothing",
+      "comment": [
+        "What follows is the service that was here first and still knows more."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "refuse": true
+        },
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-1\", \"title\": \"Feeling Good\"}]}"
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-1",
+            "title": "Feeling Good",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Nina%20Simone%20Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Feeling%20Good%22%20AND%20artist%3A%22Nina%20Simone%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "memo": ["nina simone|feeling good"]
+      }
+    },
+    {
+      "id": "nothingFoundIsNotWrittenDown",
+      "name": "a lookup that found nothing is not written down",
+      "comment": [
+        "An empty answer is not worth remembering: the next attempt might land",
+        "while one of the two services is having a better day."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": []}"
+        },
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": []}"
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [],
+        "requests": [
+          {
+            "url": "https://api.deezer.com/search?q=Nina%20Simone%20Feeling%20Good&limit=8",
+            "agent": null,
+            "accept": "application/json"
+          },
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Feeling%20Good%22%20AND%20artist%3A%22Nina%20Simone%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "memo": null
+      }
+    },
+    {
+      "id": "theLastServicesRefusalReachesTheCaller",
+      "name": "the last service's refusal is the one the caller hears about",
+      "comment": [
+        "At that point nothing else is left to try, so swallowing it would leave",
+        "the user staring at an empty list with no idea why."
+      ],
+      "answers": [
+        {
+          "match": "/search",
+          "body": "{\"data\": []}"
+        },
+        {
+          "match": "/recording",
+          "status": 500,
+          "body": "\"broken\""
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "track": "Feeling Good",
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "failed": "MusicBrainz did not answer that lookup."
+      }
+    },
+    {
+      "id": "aQueryWithNoTitleStillHasSomethingToAsk",
+      "name": "a query with no title has nothing to memo but still something to ask",
+      "comment": [
+        "Deezer takes one free-text query built from the title, so without one it",
+        "sends nothing. MusicBrainz takes fields, and an artist on its own is a",
+        "perfectly good search — so the fallback is reached, and the answer is not",
+        "remembered because there is no key without a title."
+      ],
+      "answers": [
+        {
+          "match": "/recording",
+          "body": "{\"recordings\": [{\"id\": \"mbid-9\", \"title\": \"Feeling Good\"}]}"
+        }
+      ],
+      "ask": "lookup",
+      "query": {
+        "artist": "Nina Simone"
+      },
+      "expect": {
+        "suggestions": [
+          {
+            "id": "mbid-9",
+            "title": "Feeling Good",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "coverUrl": null,
+            "score": 0
+          }
+        ],
+        "requests": [
+          {
+            "url": "https://musicbrainz.org/ws/2/recording?query=artist%3A%22Nina%20Simone%22&fmt=json&limit=8",
+            "agent": "Pullbox/0.1 (local media tool)",
+            "accept": "application/json"
+          }
+        ],
+        "memo": null
+      }
+    }
+  ]
+}
