@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// What ffprobe says about the source. Every field mirrors a TypeScript
 /// `number`, so they are all `f64` even where a count would do.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Analysis {
     pub codec: String,

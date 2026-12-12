@@ -7,6 +7,7 @@
 //! Rust owns the window, the lifetime of that child process, and — the one
 //! piece of real logic down here — the BitTorrent engine in [`torrent`].
 
+pub mod compress;
 pub mod compress_presets;
 pub mod deezer;
 pub mod gallery;
