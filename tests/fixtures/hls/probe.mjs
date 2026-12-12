@@ -109,12 +109,6 @@ for (const step of scenario.steps) {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-  } else if (step.bare) {
-    // Everything the reading half of this module touches, and nothing else:
-    // it never looks at the encoder.
-    session = { id: "bare", dir: path.join(root, "bare"), lastAccess: 0 };
-    await fs.mkdir(session.dir, { recursive: true });
-    answers.push({ bare: true });
   } else if (step.write !== undefined) {
     await fs.writeFile(path.join(session.dir, "index.m3u8"), step.write);
     answers.push({ written: true });
@@ -125,29 +119,36 @@ for (const step of scenario.steps) {
     );
     answers.push({ written: true });
   } else if (step.readPlaylist) {
-    session.lastAccess = 0;
+    // Moved by a millisecond first, so that "was it counted as use" can be
+    // answered by the timestamp changing rather than by reaching in and
+    // clearing it. Both languages do this, and the same millisecond lands in
+    // both.
+    moved += 1;
+    const before = session.lastAccess;
     const text = await hls.readPlaylist(session, step.readPlaylist.streamPath);
-    answers.push({ text, touched: session.lastAccess > 0 });
+    answers.push({ text, touched: session.lastAccess !== before });
   } else if (step.readSegment) {
-    session.lastAccess = 0;
+    moved += 1;
+    const before = session.lastAccess;
     const bytes = await hls.readSegment(session, step.readSegment.name);
     answers.push({
       bytes: bytes === null ? null : Buffer.from(bytes).toString("utf8"),
       length: bytes === null ? null : bytes.byteLength,
-      touched: session.lastAccess > 0,
+      touched: session.lastAccess !== before,
     });
   } else if (step.sweep) {
     if (!sweepCallback) throw new Error("nothing ever scheduled a sweep");
     sweepCallback();
     answers.push({ swept: true });
-  } else if (step.untilFailed) {
-    // Polled rather than slept through: the encoder's death is what matters,
-    // not how long the stub took to arrange it.
+  } else if (step.untilEncoderStops) {
+    // Polled rather than slept through: that the encoder stopped is what
+    // matters, not how long the stub took to arrange it.
+    const stopped = () => session.child.exitCode !== null;
     const deadline = realNow() + 3000;
-    while (!session.failed && realNow() < deadline) {
+    while (!stopped() && realNow() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    answers.push({ failed: session.failed });
+    answers.push({ stopped: stopped(), failed: session.failed });
   } else if (step.sessions) {
     answers.push({
       live: globalThis.__pullboxHls?.sessions.size ?? 0,

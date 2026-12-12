@@ -9,6 +9,7 @@
 
 pub mod compress_presets;
 pub mod gallery;
+pub mod hls;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;

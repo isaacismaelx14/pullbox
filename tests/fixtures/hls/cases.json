@@ -42,7 +42,13 @@
     "the slice changes nothing. The pooling the comment describes belongs to",
     "building a buffer from a string, not to reading a file. The Rust has",
     "nothing there to guard at all: its read answers with a vector of exactly",
-    "the bytes."
+    "the bytes.",
+    "",
+    "Nothing stands in for a session. The reading scenarios are handed a real",
+    "one and write over its playlist, rather than assembling an object with",
+    "the two fields those functions happen to touch: a session owns its",
+    "encoder on the Rust side, and a fake one there would be a constructor",
+    "that exists for the tests and nothing else."
   ],
   "scenarios": [
     {
@@ -198,7 +204,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:2.000000,\nseg00000.ts\n#EXTINF:2.000000,\nseg00001.ts\n"
@@ -211,7 +220,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -220,7 +230,10 @@
           "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:2.000000,\n/api/jobs/7/stream?seg=seg00000.ts\n#EXTINF:2.000000,\n/api/jobs/7/stream?seg=seg00001.ts\n",
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "aNameThatMerelyLooksLikeASegmentIsLeftAlone",
@@ -233,7 +246,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "write": "seg0.ts\nseg000000.ts\nsegment00000.ts\nseg00000.tsx\nseg00000.TS\n../seg00000.ts\nsub/seg00000.ts\nseg0000a.ts"
@@ -246,7 +262,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -255,7 +272,10 @@
           "text": "seg0.ts\nseg000000.ts\nsegment00000.ts\nseg00000.tsx\nseg00000.TS\n../seg00000.ts\nsub/seg00000.ts\nseg0000a.ts",
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "surroundingSpaceOnASegmentLineIsLost",
@@ -267,7 +287,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "write": "  seg00000.ts  \nseg00001.ts"
@@ -280,7 +303,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -289,7 +313,10 @@
           "text": "/s?seg=seg00000.ts\n/s?seg=seg00001.ts",
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "aCarriageReturnIsTrimmedAway",
@@ -297,7 +324,10 @@
       "comment": ["Trimmed on the way in, and not put back on the way out."],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "write": "seg00000.ts\r\nseg00001.ts\r\n"
@@ -310,7 +340,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -319,7 +350,10 @@
           "text": "/s?seg=seg00000.ts\n/s?seg=seg00001.ts\n",
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "aSegmentIsHandedBackAsItsOwnBytes",
@@ -332,7 +366,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "writeSegment": {
@@ -348,7 +385,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -358,7 +396,10 @@
           "length": 9,
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "aNameOfTheWrongShapeIsRefused",
@@ -371,7 +412,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "writeSegment": {
@@ -417,7 +461,8 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "written": true
@@ -457,7 +502,10 @@
           "length": null,
           "touched": false
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "aWellShapedNameWithNoFileIsRefused",
@@ -468,7 +516,10 @@
       ],
       "steps": [
         {
-          "bare": true
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
         },
         {
           "readSegment": {
@@ -478,14 +529,18 @@
       ],
       "expect": [
         {
-          "bare": true
+          "started": true,
+          "playlistNamesSegment": true
         },
         {
           "bytes": null,
           "length": null,
           "touched": true
         }
-      ]
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      }
     },
     {
       "id": "anEncodeThatWritesAPlaylistStarts",
@@ -738,6 +793,65 @@
       ]
     },
     {
+      "id": "aFinishedEncodeIsTheMostPlayableThereIs",
+      "name": "an encoder that finished cleanly keeps its session",
+      "comment": [
+        "A clean exit means the whole file is segmented, which is the best",
+        "state a session can be in: everything is on disk and the player",
+        "can seek anywhere in it. Treating the encoder being gone as the",
+        "session being broken would throw that away and start the whole",
+        "conversion again."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "exitAfter": 0.2,
+        "exit": 0
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "untilEncoderStops": true
+        },
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "runs": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "stopped": true,
+          "failed": false
+        },
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "runs": 1
+        },
+        {
+          "live": 1
+        }
+      ]
+    },
+    {
       "id": "anEncoderThatDiesAfterStartingIsReplaced",
       "name": "a session whose encoder died is not handed out again",
       "comment": [
@@ -758,7 +872,7 @@
           }
         },
         {
-          "untilFailed": true
+          "untilEncoderStops": true
         },
         {
           "ensure": {
@@ -776,6 +890,7 @@
           "playlistNamesSegment": true
         },
         {
+          "stopped": true,
           "failed": true
         },
         {
