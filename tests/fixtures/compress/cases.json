@@ -1,0 +1,3938 @@
+{
+  "$comment": [
+    "The compressor: what ffprobe is asked, what settings are accepted, the",
+    "argument array ffmpeg is handed, what comes back out of an encode, and what",
+    "survives a restart.",
+    "",
+    "Four of these are pure and need nothing stubbed. The argument array is the",
+    "one worth having most: it is never a shell string, because the file name,",
+    "the target bitrate and the timecodes are all values, and a value that can be",
+    "quoted is a value that can be escaped out of. Pinning the array pins that.",
+    "",
+    "The rest run against two shell stubs on PATH, named by the same environment",
+    "variables the app uses to find real tools. The ffmpeg stub answers in both",
+    "the roles the module asks of it — the encoder probe, and the encode itself —",
+    "and writes whatever the scenario says lands at the output path, including a",
+    "file written before a failure, which is the case the cleanup exists for.",
+    "A scenario needing a stub is skipped where a shell cannot run it.",
+    "",
+    "`<root>` stands for the temporary directory a run was given, on the way in",
+    "and on the way out, so a stored path can be written down here without naming",
+    "a directory that exists for one run. Where a file lands is part of the",
+    "behaviour, so the paths are kept rather than dropped.",
+    "",
+    "Two checks in the source are redundant and are recorded as such rather than",
+    "pinned with a scenario that cannot fail:",
+    "",
+    "- The height cap is guarded by both `height > 0` and `cap < height`. The",
+    "  second already refuses every positive cap against a height of zero, so",
+    "  removing the first changes nothing observable. It is a statement of intent,",
+    "  not a condition.",
+    "- The number reader rejects the literal \"N/A\" and also rejects anything that",
+    "  is not finite. `Number(\"N/A\")` is NaN, so the first is covered by the",
+    "  second. It names what ffprobe actually sends, which is worth saying.",
+    "",
+    "What is not covered:",
+    "",
+    "- The upload path. It streams a request body to disk through a counter, and",
+    "  the thing being pinned would be the stream, not the module.",
+    "- The queue. One encode runs at a time, and a second scenario's job would be",
+    "  waiting on the first scenario's stub to finish rather than on anything",
+    "  this file decides.",
+    "- The two timeouts. Both are wall-clock, and a fixture that waited out two",
+    "  hours to prove one would be a fixture nobody runs."
+  ],
+  "scenarios": [
+    {
+      "id": "aTypicalEncodeIsOneArgumentArray",
+      "name": "a typical encode is one argument array, never a shell string",
+      "comment": [
+        "The file name, the target bitrate and the timecodes are all values. A",
+        "value that can be quoted is a value that can be escaped out of."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aTrimIsPlacedBeforeTheInput",
+      "name": "a trim is placed before the input, not after it",
+      "comment": [
+        "Before -i, so ffmpeg seeks the container instead of decoding and throwing",
+        "away everything ahead of the cut. On a long file that is the difference",
+        "between instant and a minute of wasted work."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": {
+          "start": 30,
+          "end": 90
+        }
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-ss",
+          "30",
+          "-to",
+          "90",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "anHevcEncodeCarriesTheHvc1Tag",
+      "name": "an H.265 encode carries the hvc1 tag",
+      "comment": [
+        "Without it the mp4 declares the generic hev1 sample entry and QuickTime",
+        "refuses to play the file it just produced."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 50,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "libx265",
+        "codec": "hevc",
+        "hardware": false
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "libx265",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "2500000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "anH264EncodeNeedsNoTag",
+      "name": "an H.264 encode needs no such tag",
+      "comment": ["Its default avc1 sample entry is already right."],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 50,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "libx264",
+        "codec": "h264",
+        "hardware": false
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "libx264",
+          "-b:v",
+          "2500000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "theTargetIsAShareOfTheSource",
+      "name": "the target bitrate is a share of what the source already spends",
+      "comment": [
+        "Never a fixed quality level. A fixed -q:v on an efficiently encoded AV1",
+        "source measured 2.3x LARGER than the input, because a quality target knows",
+        "nothing about how many bits the source needed."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 8000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 25,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "libx264",
+        "codec": "h264",
+        "hardware": false
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "libx264",
+          "-b:v",
+          "2000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "theTargetIsRoundedNotTruncated",
+      "name": "the target bitrate is rounded rather than truncated",
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 1000002,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 35,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "libx264",
+        "codec": "h264",
+        "hardware": false
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "libx264",
+          "-b:v",
+          "350001",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      },
+      "comment": [
+        "1,000,002 at thirty-five percent is 350,000.7, so the two",
+        "directions land on different numbers. A source whose share",
+        "happens to be whole proves nothing about which was used."
+      ]
+    },
+    {
+      "id": "aTinySourceStillGetsAWorkableFloor",
+      "name": "a tiny source still gets a workable floor",
+      "comment": [
+        "A share of almost nothing is nothing, and ffmpeg handed a 6kbps target",
+        "produces something unwatchable rather than something small."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 60000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 10,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "libx264",
+        "codec": "h264",
+        "hardware": false
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "libx264",
+          "-b:v",
+          "50000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aHeightCapBelowTheSourceScales",
+      "name": "a height cap below the source scales it down",
+      "comment": [
+        "-2 keeps the aspect ratio on an even width, which H.265 needs."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": 720,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-vf",
+          "scale=-2:720",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aHeightCapAboveTheSourceIsIgnored",
+      "name": "a height cap above the source is ignored",
+      "comment": [
+        "Only ever a cap. Scaling a 720p source up to 1080p would cost bitrate and",
+        "add nothing."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 720,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": 1080,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aHeightCapEqualToTheSourceIsIgnored",
+      "name": "a height cap equal to the source is ignored",
+      "comment": [
+        "Scaling 1080 to 1080 is a filter pass that changes nothing."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": 1080,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aHeightCapOnAnUnknownHeightIsIgnored",
+      "name": "a height cap is ignored when the source height is unknown",
+      "comment": [
+        "A cap can only be compared against a known height, and zero means the",
+        "container refused to say."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 0,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": 720,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "noAudioTrackMeansNoAudioStream",
+      "name": "a source with no audio track produces none",
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": null,
+        "audioBitrate": null
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-an",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "alreadyModestAacIsCopied",
+      "name": "audio already at or under what we would re-encode to is copied",
+      "comment": ["A second generation would cost quality and save nothing."],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 96000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aacAtExactlyTheThresholdIsCopied",
+      "name": "audio at exactly the threshold is copied, not re-encoded",
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 128000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aacSpelledInCapitalsIsStillAac",
+      "name": "the audio codec's spelling does not decide whether it is copied",
+      "comment": [
+        "ffprobe is consistent about this, but a comparison that depends on its",
+        "casing is a comparison waiting to be wrong."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "AAC",
+        "audioBitrate": 96000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "generousAacIsReEncoded",
+      "name": "audio above the threshold is brought down to it",
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 320000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aacWithAnUnknownBitrateIsReEncoded",
+      "name": "audio whose bitrate the container will not say is re-encoded",
+      "comment": [
+        "An unknown rate could be anything, and the cost of being wrong in this",
+        "direction is one generation of a 128k AAC track."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": null
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aLosslessTrackIsReEncodedHoweverSmall",
+      "name": "a track that is not AAC is re-encoded however small it is",
+      "comment": [
+        "The threshold is about a second AAC generation, not about size."
+      ],
+      "ask": "args",
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "opus",
+        "audioBitrate": 64000
+      },
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "encoder": {
+        "name": "hevc_videotoolbox",
+        "codec": "hevc",
+        "hardware": true
+      },
+      "expect": {
+        "args": [
+          "-y",
+          "-v",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-i",
+          "/in/clip.mp4",
+          "-c:v",
+          "hevc_videotoolbox",
+          "-tag:v",
+          "hvc1",
+          "-b:v",
+          "3000000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "/out/clip (compressed).mp4"
+        ]
+      }
+    },
+    {
+      "id": "aWholeSettingsObjectIsAccepted",
+      "name": "a settings object this encoder can honour is accepted",
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "heightCap": 720,
+        "trim": {
+          "start": 10,
+          "end": 40
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "percent": 60,
+          "heightCap": 720,
+          "trim": {
+            "start": 10,
+            "end": 40
+          }
+        }
+      }
+    },
+    {
+      "id": "aPercentBelowTheFloorIsRefused",
+      "name": "a compression amount below the floor is refused",
+      "comment": [
+        "Ten percent of the source is already aggressive; below it the result is",
+        "not a smaller video, it is a broken one."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 9
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "Pick a compression amount between 10% and 100%."
+        }
+      }
+    },
+    {
+      "id": "aPercentAboveTheSourceIsRefused",
+      "name": "an amount above the source's own bitrate is refused",
+      "comment": [
+        "A hundred percent is the ceiling: this tool makes files smaller."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 101
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "Pick a compression amount between 10% and 100%."
+        }
+      }
+    },
+    {
+      "id": "aFractionalPercentIsRefused",
+      "name": "a fractional amount is refused",
+      "ask": "settings",
+      "raw": {
+        "percent": 60.5
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "Pick a compression amount between 10% and 100%."
+        }
+      }
+    },
+    {
+      "id": "aPercentThatArrivedAsTextIsRefused",
+      "name": "an amount that arrived as text is refused",
+      "comment": [
+        "Everything here comes off a request body, where a number and the text of",
+        "a number look alike until something checks."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": "60"
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "Pick a compression amount between 10% and 100%."
+        }
+      }
+    },
+    {
+      "id": "noPercentAtAllIsRefused",
+      "name": "a settings object with no amount in it is refused",
+      "ask": "settings",
+      "raw": {
+        "heightCap": 720
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "Pick a compression amount between 10% and 100%."
+        }
+      }
+    },
+    {
+      "id": "anAbsentHeightCapMeansNoCap",
+      "name": "leaving the resolution out means leaving it alone",
+      "ask": "settings",
+      "raw": {
+        "percent": 60
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "percent": 60,
+          "heightCap": null,
+          "trim": null
+        }
+      }
+    },
+    {
+      "id": "anExplicitNullHeightCapMeansNoCap",
+      "name": "an explicit null resolution means the same thing",
+      "comment": ["Which is what a UI that cleared the field sends."],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "heightCap": null
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "percent": 60,
+          "heightCap": null,
+          "trim": null
+        }
+      }
+    },
+    {
+      "id": "aResolutionThisToolDoesNotOfferIsRefused",
+      "name": "a resolution this tool does not offer is refused",
+      "comment": [
+        "The caps are a fixed list, not an arbitrary number, so a request cannot",
+        "ask for a scale filter of its own choosing."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "heightCap": 999
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "That is not a resolution this tool offers."
+        }
+      }
+    },
+    {
+      "id": "aTrimEndingWhereItStartsIsRefused",
+      "name": "a trim that ends where it starts is refused",
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 10,
+          "end": 10
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The end time has to be after the start time."
+        }
+      }
+    },
+    {
+      "id": "aTrimEndingBeforeItStartsIsRefused",
+      "name": "a trim that ends before it starts is refused",
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 40,
+          "end": 10
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The end time has to be after the start time."
+        }
+      }
+    },
+    {
+      "id": "aTrimStartingBeforeZeroIsRefused",
+      "name": "a trim starting before the beginning is refused",
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": -5,
+          "end": 10
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The end time has to be after the start time."
+        }
+      }
+    },
+    {
+      "id": "aTrimWithNothingInItIsRefused",
+      "name": "a trim with nothing in it is refused",
+      "comment": [
+        "Two absent numbers round to NaN, which is neither after the other nor a",
+        "whole number of seconds."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {}
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The end time has to be after the start time."
+        }
+      }
+    },
+    {
+      "id": "aTrimIsRoundedToWholeSeconds",
+      "name": "a trim is rounded to whole seconds",
+      "comment": [
+        "A scrubber hands back fractions. ffmpeg will take them, but the span that",
+        "progress is measured against is computed from these two numbers, so they",
+        "are made whole once here rather than at each use."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 10.4,
+          "end": 20.6
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "percent": 60,
+          "heightCap": null,
+          "trim": {
+            "start": 10,
+            "end": 21
+          }
+        }
+      }
+    },
+    {
+      "id": "aTrimStartingPastTheEndIsRefused",
+      "name": "a trim starting past the end of the video is refused",
+      "comment": [
+        "There is nothing after it to encode, and ffmpeg would answer with an",
+        "empty file rather than an error."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 90,
+          "end": 120
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The start time is past the end of the video."
+        }
+      }
+    },
+    {
+      "id": "aTrimStartingExactlyAtTheEndIsRefused",
+      "name": "a trim starting exactly at the end is refused",
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 60,
+          "end": 90
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 60.0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "error": "The start time is past the end of the video."
+        }
+      }
+    },
+    {
+      "id": "anUnknownDurationCannotRefuseATrim",
+      "name": "a trim cannot be refused for starting past an unknown end",
+      "comment": [
+        "Zero means the container refused to say how long the file is, and",
+        "refusing every trim on a file like that would be worse than letting",
+        "ffmpeg answer."
+      ],
+      "ask": "settings",
+      "raw": {
+        "percent": 60,
+        "trim": {
+          "start": 90,
+          "end": 120
+        }
+      },
+      "analysis": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "duration": 0,
+        "bitrate": 5000000,
+        "sizeBytes": 37500000,
+        "audioCodec": "aac",
+        "audioBitrate": 192000
+      },
+      "expect": {
+        "settings": {
+          "percent": 60,
+          "heightCap": null,
+          "trim": {
+            "start": 90,
+            "end": 120
+          }
+        }
+      }
+    },
+    {
+      "id": "aTypicalFileReadsAsOneAnalysis",
+      "name": "a typical file reads as one analysis",
+      "comment": [
+        "Metadata only: ffprobe never writes. The path goes after `--`, so a file",
+        "whose name starts with a dash is a file and not an option."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aFileWithNoVideoTrackIsRefused",
+      "name": "a file with no video track is refused",
+      "comment": [
+        "There is nothing here to compress, and an audio-only file handed to the",
+        "video pipeline would produce an empty mp4."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "failed": "That file has no video track.",
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aFileWithNoAudioTrackIsStillFine",
+      "name": "a file with no audio track is still fine",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": null,
+          "audioBitrate": null
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aBodyThatIsNotJsonIsRefused",
+      "name": "an answer that is not JSON is refused",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "not json at all"
+        }
+      },
+      "expect": {
+        "failed": "Could not read that file.",
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theVideoStreamsOwnBitrateIsPreferred",
+      "name": "the video stream's own bitrate is the one used",
+      "comment": [
+        "It is the number the target is a fraction of, so the video stream's own",
+        "figure beats the file's total every time it is there."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"4000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {\"bit_rate\": \"9999999\"}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 4000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theContainersBitrateIsTheSecondChoice",
+      "name": "the container's bitrate is the second choice",
+      "comment": ["Plenty of containers omit the per-stream figure."],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"N/A\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {\"bit_rate\": \"4200000\"}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 4200000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theFileItselfIsTheLastResort",
+      "name": "the file itself is the last resort",
+      "comment": [
+        "Total bits over its duration. That slightly overstates the video share by",
+        "counting audio, which errs towards a larger output, not a corrupt one."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"N/A\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "withNoDurationThereIsNothingToDivideBy",
+      "name": "with no duration there is nothing to derive a bitrate from",
+      "comment": [
+        "Zero is the honest answer rather than a guess at a nominal rate."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"N/A\", \"bit_rate\": \"N/A\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 0,
+          "bitrate": 0,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theContainersDurationStandsInForTheStreams",
+      "name": "the container's duration stands in for the stream's",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"N/A\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {\"duration\": \"42.5\"}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 42.5,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "dimensionsAreRoundedToWholePixels",
+      "name": "dimensions are rounded to whole pixels",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1919.6, \"height\": 1079.4, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1079,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anUnnamedCodecIsCalledUnknown",
+      "name": "a codec the container will not name is called unknown",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": null, \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "unknown",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anAudioTrackWithNoBitrateIsStillAnAudioTrack",
+      "name": "an audio track whose bitrate is missing is still an audio track",
+      "comment": [
+        "Which is the distinction -an turns on: whether there is audio at all, not",
+        "whether its bitrate is known."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"N/A\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": null
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theFirstVideoStreamWins",
+      "name": "the first video stream is the one described",
+      "comment": [
+        "A file with a cover image carries two video streams, and the one that",
+        "comes first is the film."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"width\": 600, \"height\": 600, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"192000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 192000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theFirstAudioStreamWinsToo",
+      "name": "the first audio stream is the one described too",
+      "comment": [
+        "A film with a commentary track carries two, and the first is the one the",
+        "encoder will be deciding about."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"width\": 1920, \"height\": 1080, \"duration\": \"60.0\", \"bit_rate\": \"5000000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\", \"bit_rate\": \"96000\"}, {\"codec_type\": \"audio\", \"codec_name\": \"ac3\", \"bit_rate\": \"448000\"}], \"format\": {}}"
+        }
+      },
+      "expect": {
+        "analysis": {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 60.0,
+          "bitrate": 5000000,
+          "sizeBytes": 37500000,
+          "audioCodec": "aac",
+          "audioBitrate": 96000
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aProbeThatFailsReportsItsLastWord",
+      "name": "a probe that fails reports its last useful line",
+      "comment": [
+        "ffprobe says the most specific thing last, and the lines before it are",
+        "usually about the build."
+      ],
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "exit": 1,
+          "stderr": "ffprobe version 7.1\nclip.mp4: Invalid data found"
+        }
+      },
+      "expect": {
+        "failed": "clip.mp4: Invalid data found",
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aProbeThatFailsSilentlyStillSaysSomething",
+      "name": "a probe that fails without a word still says something",
+      "ask": "analyze",
+      "sizeBytes": 37500000,
+      "stub": {
+        "ffprobe": {
+          "exit": 1
+        }
+      },
+      "expect": {
+        "failed": "<root>/ffprobe failed.",
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "--",
+            "<root>/input.mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aStoredJobComesBackWithoutItsPaths",
+      "name": "a stored job comes back without its paths",
+      "comment": [
+        "Where a file sits on disk is this process's business. A client gets the",
+        "name and the size, which is what it can actually use."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "a1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/a1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": "<root>/a1/clip (compressed).mp4",
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 20000000,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "a1",
+            "fileName": "clip.mp4",
+            "status": "done",
+            "percent": 100,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": "clip (compressed).mp4",
+            "outputSize": 20000000,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "anEncodeCaughtByARestartComesBackAsAFailure",
+      "name": "an encode caught by a restart comes back as a failure",
+      "comment": [
+        "No process survives the one that was running it, so anything caught",
+        "mid-flight comes back as a failure rather than stuck at forty percent."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "b1",
+          "fileName": "clip.mp4",
+          "status": "encoding",
+          "percent": 40,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/b1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "b1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "b1",
+            "fileName": "clip.mp4",
+            "status": "error",
+            "percent": null,
+            "error": "Interrupted by a restart.",
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "anAnalysisCaughtByARestartComesBackAsAFailure",
+      "name": "an analysis caught by a restart comes back the same way",
+      "ask": "list",
+      "stored": [
+        {
+          "id": "c1",
+          "fileName": "clip.mp4",
+          "status": "analyzing",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/c1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "c1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "c1",
+            "fileName": "clip.mp4",
+            "status": "error",
+            "percent": null,
+            "error": "Interrupted by a restart.",
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "anUploadCaughtByARestartComesBackAsAFailure",
+      "name": "an upload caught by a restart comes back the same way",
+      "comment": ["A half-written input is not a file anyone can compress."],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "d1",
+          "fileName": "clip.mp4",
+          "status": "uploading",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/d1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "d1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "d1",
+            "fileName": "clip.mp4",
+            "status": "error",
+            "percent": null,
+            "error": "Interrupted by a restart.",
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFinishedJobIsLeftAlone",
+      "name": "a job that had already finished is left alone",
+      "ask": "list",
+      "stored": [
+        {
+          "id": "e1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/e1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "e1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "e1",
+            "fileName": "clip.mp4",
+            "status": "ready",
+            "percent": null,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "aJobWhoseInputIsGoneIsDropped",
+      "name": "a job whose input is gone is dropped from the list",
+      "comment": [
+        "The input is what everything else hangs off; without it the row points at",
+        "nothing. The file itself is never deleted here — there is none left."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "f1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/f1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": "<root>/f1/clip (compressed).mp4",
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 20000000,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "expect": {
+        "jobs": []
+      }
+    },
+    {
+      "id": "aJobWhoseInputIsADirectoryIsDropped",
+      "name": "a job whose input turned into a directory is dropped",
+      "comment": [
+        "The check is for a file, not merely for something being there."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "g1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/g1",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "g1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": []
+      }
+    },
+    {
+      "id": "aRowWithNoIdIsSkipped",
+      "name": "a row with no id in it is skipped",
+      "comment": [
+        "An index is a file on disk, and a file on disk can be anything."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "status": "ready"
+        },
+        {
+          "id": "h1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/h1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "h1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "h1",
+            "fileName": "clip.mp4",
+            "status": "ready",
+            "percent": null,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "aRowWithNoIdIsSkippedEvenWithItsFileThere",
+      "name": "a row with no id is skipped even when the file it names is there",
+      "comment": [
+        "Which is the check doing the work: without it the registry gains an entry",
+        "keyed on nothing, and nothing can ever address it again."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "fileName": "orphan.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/k1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "k1/input.mp4": 4
+      },
+      "expect": {
+        "jobs": []
+      }
+    },
+    {
+      "id": "theNewestJobComesFirst",
+      "name": "the newest job comes first",
+      "comment": [
+        "Which is the order someone compressing a handful of files wants to see",
+        "them in: the one they just handed over, at the top."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "i1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/i1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        {
+          "id": "i3",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/i3/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 3000
+        },
+        {
+          "id": "i2",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/i2/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 2000
+        }
+      ],
+      "files": {
+        "i1/input.mp4": 4,
+        "i2/input.mp4": 4,
+        "i3/input.mp4": 4
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "i3",
+            "fileName": "clip.mp4",
+            "status": "ready",
+            "percent": null,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 3000
+          },
+          {
+            "id": "i2",
+            "fileName": "clip.mp4",
+            "status": "ready",
+            "percent": null,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 2000
+          },
+          {
+            "id": "i1",
+            "fileName": "clip.mp4",
+            "status": "ready",
+            "percent": null,
+            "error": null,
+            "analysis": {
+              "codec": "h264",
+              "width": 1920,
+              "height": 1080,
+              "duration": 60.0,
+              "bitrate": 5000000,
+              "sizeBytes": 37500000,
+              "audioCodec": "aac",
+              "audioBitrate": 192000
+            },
+            "settings": {
+              "percent": 60,
+              "heightCap": null,
+              "trim": null
+            },
+            "inputSize": 37500000,
+            "outputName": null,
+            "outputSize": null,
+            "notSmaller": false,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "noIndexAtAllIsAnEmptyList",
+      "name": "no index at all is an empty list, not a failure",
+      "comment": [
+        "A first run has nothing to read, and a broken index costs bookkeeping,",
+        "never a file."
+      ],
+      "ask": "list",
+      "expect": {
+        "jobs": []
+      }
+    },
+    {
+      "id": "anEncodeThatShrinksTheFileIsADone",
+      "name": "an encode that shrinks the file is done",
+      "comment": [
+        "AAC at 192k is above the threshold, so audio is re-encoded; this source",
+        "carries 192k, which is why these scenarios all re-encode it."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "out_time_us=30000000|progress=continue",
+          "output_bytes": 1024
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 1024,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 50, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anEncodeThatDidNotShrinkIsSaidSo",
+      "name": "an encode that did not make the file smaller says so",
+      "comment": [
+        "That is a result, not a success, and the UI is required to say it. The",
+        "file stays on disk either way: the user asked for it."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "output_bytes": 37500000
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 37500000,
+          "notSmaller": true,
+          "createdAt": 1000
+        },
+        "percents": [0, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "progressIsReportedInWholePercents",
+      "name": "progress is reported in whole percents only",
+      "comment": [
+        "Several updates inside the same percent are one event, so a two-hour",
+        "encode does not push thousands of indistinguishable ones down the stream."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "out_time_us=6000000|out_time_us=6100000|out_time_us=6200000|out_time_us=12000000",
+          "output_bytes": 1024
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 1024,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 10, 20, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "progressNeverReachesAHundredOnItsOwn",
+      "name": "progress never reaches a hundred on the strength of a timestamp",
+      "comment": [
+        "A hundred belongs to the file existing and having a size. A container",
+        "that overshoots its own duration would otherwise report done while",
+        "ffmpeg was still writing."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "out_time_us=90000000",
+          "output_bytes": 1024
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 1024,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 99, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theOlderProgressKeyIsAlsoMicroseconds",
+      "name": "the older progress key is read as microseconds too",
+      "comment": [
+        "out_time_ms, which despite its name is also microseconds. Reading it as",
+        "milliseconds would report every encode as finished at once."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "out_time_ms=30000000",
+          "output_bytes": 1024
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 1024,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 50, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aTrimmedEncodeMeasuresProgressAgainstTheTrim",
+      "name": "a trimmed encode measures progress against the trim, not the file",
+      "comment": [
+        "What the encoder will actually write is what progress is measured",
+        "against. A trimmed encode finishes at the length of the trim."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": {
+          "start": 10,
+          "end": 30
+        }
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "out_time_us=10000000",
+          "output_bytes": 1024
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "done",
+          "percent": 100,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": {
+              "start": 10,
+              "end": 30
+            }
+          },
+          "inputSize": 37500000,
+          "outputName": "clip (compressed).mp4",
+          "outputSize": 1024,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 50, 100],
+        "leftBehind": ["clip (compressed).mp4", "input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-ss",
+            "10",
+            "-to",
+            "30",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anEncodeThatFailsLeavesNoHalfWrittenFile",
+      "name": "an encode that fails leaves no half-written file behind",
+      "comment": [
+        "A half-written output is not a result. It is also a file this process",
+        "created moments ago, never anything the user put there."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "exit": 1,
+          "output_bytes": 1024,
+          "stderr": "ffmpeg version 7.1\nConversion failed!"
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "error",
+          "percent": null,
+          "error": "Conversion failed!",
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, null],
+        "leftBehind": ["input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anEncoderThatSaysNothingStillFailsWithWords",
+      "name": "an encode that fails without a word still fails with words",
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "exit": 1
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "error",
+          "percent": null,
+          "error": "The compression failed.",
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, null],
+        "leftBehind": ["input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anEncoderThatWritesNothingIsAFailure",
+      "name": "an encoder that exits cleanly having written nothing is a failure",
+      "comment": [
+        "Exit zero is ffmpeg's opinion. The file being there is the fact."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "progress": "progress=end"
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "error",
+          "percent": null,
+          "error": "ffmpeg finished but produced no file.",
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, 100, null],
+        "leftBehind": ["input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aFailureAfterSomethingWasWrittenCleansUp",
+      "name": "a failure that had already written something cleans it up",
+      "comment": [
+        "ffmpeg writes as it goes, so a failure near the end leaves a file that",
+        "plays for a while and then stops. That is not a result, and it is a file",
+        "this process created moments ago, never anything the user put there."
+      ],
+      "ask": "encode",
+      "job": "j1",
+      "settings": {
+        "percent": 60,
+        "heightCap": null,
+        "trim": null
+      },
+      "stored": [
+        {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "ready",
+          "percent": null,
+          "error": null,
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputPath": "<root>/j1/input.mp4",
+          "inputSize": 37500000,
+          "outputPath": null,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "j1/input.mp4": 8
+      },
+      "stub": {
+        "ffmpeg": {
+          "encoders": "Encoders:\n V..... = Video\n ------\n V....D libx265             Some H.26x encoder\n",
+          "works": "libx265",
+          "output_bytes": 4096,
+          "exit": 1,
+          "stderr": "Error while filtering: Cannot allocate memory"
+        }
+      },
+      "expect": {
+        "job": {
+          "id": "j1",
+          "fileName": "clip.mp4",
+          "status": "error",
+          "percent": null,
+          "error": "Error while filtering: Cannot allocate memory",
+          "analysis": {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.0,
+            "bitrate": 5000000,
+            "sizeBytes": 37500000,
+            "audioCodec": "aac",
+            "audioBitrate": 192000
+          },
+          "settings": {
+            "percent": 60,
+            "heightCap": null,
+            "trim": null
+          },
+          "inputSize": 37500000,
+          "outputName": null,
+          "outputSize": null,
+          "notSmaller": false,
+          "createdAt": 1000
+        },
+        "percents": [0, null],
+        "leftBehind": ["input.mp4"],
+        "argv": [
+          [
+            "-y",
+            "-v",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-i",
+            "<root>/j1/input.mp4",
+            "-c:v",
+            "libx265",
+            "-tag:v",
+            "hvc1",
+            "-b:v",
+            "3000000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "<root>/j1/clip (compressed).mp4"
+          ]
+        ]
+      }
+    }
+  ]
+}
