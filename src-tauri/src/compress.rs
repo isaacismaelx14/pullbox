@@ -364,7 +364,12 @@ pub fn analyze(ffprobe: &str, file_path: &Path, size_bytes: i64) -> Result<Analy
 /// `Number()`, which is what the TypeScript puts a trim's two ends through.
 /// Everything here arrives off a request body, where a number and the text of
 /// a number look alike until something checks.
-fn js_number(raw: Option<&Value>) -> f64 {
+///
+/// Public because `music` needs the same thing for a duration ffprobe reports
+/// as text. That is a shared helper because the two originals are the same
+/// `Number()` call on the same kind of loose JSON value, not because the two
+/// uses happened to want a number.
+pub fn js_number(raw: Option<&Value>) -> f64 {
     match raw {
         // `Number(undefined)` is NaN and `Number(null)` is zero. Conflating
         // them lets a trim with nothing in it through as a trim from zero to
