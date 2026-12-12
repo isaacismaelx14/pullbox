@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/golden/resolve-ts.mjs --test tests/golden/golden.test.mjs tests/fixtures/zip/zip.test.mjs tests/fixtures/tools/tools.test.mjs tests/fixtures/store/store.test.mjs tests/fixtures/media/media.test.mjs tests/fixtures/install/install.test.mjs tests/fixtures/probe-cache/probe-cache.test.mjs tests/fixtures/organize/organize.test.mjs tests/fixtures/playback/playback.test.mjs tests/fixtures/hls/hls.test.mjs tests/fixtures/torrent-files/torrent-files.test.mjs tests/fixtures/music-lookup/music-lookup.test.mjs tests/fixtures/compress/compress.test.mjs tests/fixtures/jobs/jobs.test.mjs",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/golden/resolve-ts.mjs --test tests/golden/golden.test.mjs tests/fixtures/zip/zip.test.mjs tests/fixtures/tools/tools.test.mjs tests/fixtures/store/store.test.mjs tests/fixtures/media/media.test.mjs tests/fixtures/install/install.test.mjs tests/fixtures/probe-cache/probe-cache.test.mjs tests/fixtures/organize/organize.test.mjs tests/fixtures/playback/playback.test.mjs tests/fixtures/hls/hls.test.mjs tests/fixtures/torrent-files/torrent-files.test.mjs tests/fixtures/music-lookup/music-lookup.test.mjs tests/fixtures/compress/compress.test.mjs tests/fixtures/jobs/jobs.test.mjs tests/fixtures/music/music.test.mjs",
     "test:golden:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/golden/resolve-ts.mjs tests/golden/generate.mjs",
     "desktop:prepare": "node scripts/prepare-desktop.mjs",
     "desktop:dev": "pnpm desktop:prepare && tauri dev",

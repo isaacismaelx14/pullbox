@@ -1,0 +1,2609 @@
+{
+  "$comment": [
+    "Characterization tests for src/lib/music.ts: the tag editor's reader, its",
+    "writer, and the library it lists. Every expectation here was derived by hand",
+    "from the module's own reasoning, never by running it, because generating",
+    "them would pin today's bugs as though they were decisions.",
+    "",
+    "ffprobe and ffmpeg are both shell scripts under this folder. The module",
+    "reads their paths from the environment as it is imported, so each scenario",
+    "gets its own process and its own temporary output folder. A scenario that",
+    "needs a shell is skipped where there is none.",
+    "",
+    "Not covered here, for want of a seam rather than for want of care:",
+    "  - the 20-second ffprobe and 120-second ffmpeg timeouts, which need a tool",
+    "    that hangs and a clock that can be moved;",
+    "  - the 2000-file ceiling on the facts cache, which needs two thousand files",
+    "    to reach and says nothing a smaller number would not;",
+    "  - the stderr window, which keeps only the last 4000 characters.",
+    "Three branches this file pins as dead rather than as behaviour, each with",
+    "its own scenario and its reasoning:",
+    "  - the .mp4 entry in the capability table, which the audio-extension check",
+    "    in front of it can never reach;",
+    "  - the basename fallback in both readers, which the same check makes",
+    "    unreachable too;",
+    "  - the \"Pullbox does not know how to tag this container\" note, which needs",
+    "    an extension that AUDIO_EXTENSIONS lists and the capability table does",
+    "    not. Every one of the ten is in both.",
+    "",
+    "Two guards are checked twice, and the second reading is what no scenario",
+    "here can reach on its own:",
+    "  - listTracks filters on the file being audio and resolveTrack checks the",
+    "    same field of the same record, so removing either one alone changes",
+    "    nothing;",
+    "  - resolveTrack stats the file, which the job registry's own load already",
+    "    did when it dropped finished jobs whose files were gone. The second stat",
+    "    guards a file vanishing between the two, which a fixture cannot stage."
+  ],
+  "scenarios": [
+    {
+      "id": "anMp3HoldsEverything",
+      "name": "an mp3 holds tags and a cover, so nothing is closed",
+      "ask": "capability",
+      "fileName": "track.mp3",
+      "hasCover": true,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": true,
+          "note": null
+        },
+        "track": {
+          "tags": true,
+          "cover": true,
+          "note": null
+        },
+        "extension": ".mp3",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "aWavSaysWhatItCannotDo",
+      "name": "a wav says plainly that its tags are widely ignored and it has no cover",
+      "comment": [
+        "WAV predates tagging. ffmpeg can write a RIFF INFO chunk, which",
+        "is real but widely ignored, and there is nowhere at all to put a",
+        "picture. Saying so is the point: the alternative is handing back a",
+        "file that looks tagged and is not."
+      ],
+      "ask": "capability",
+      "fileName": "track.wav",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": false,
+          "note": "WAV stores text tags in a chunk many players ignore, and it cannot hold cover art at all. Download as MP3 or M4A for tags that travel."
+        },
+        "track": {
+          "tags": true,
+          "cover": false,
+          "note": "WAV stores text tags in a chunk many players ignore, and it cannot hold cover art at all. Download as MP3 or M4A for tags that travel."
+        },
+        "extension": ".wav",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "aWavThatSomehowHasACoverClosesTheEditor",
+      "name": "a container that cannot keep a cover but has one closes the editor",
+      "comment": [
+        "An Ogg or Opus file can carry a cover that yt-dlp put there as a",
+        "Vorbis picture comment, and ffmpeg cannot copy that through a",
+        "remux: it would come out the other side as a correctly tagged",
+        "file with the artwork gone. Rather than lose it quietly, the",
+        "editor is closed for that one case and says why."
+      ],
+      "ask": "capability",
+      "fileName": "track.wav",
+      "hasCover": true,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": false,
+          "note": "WAV stores text tags in a chunk many players ignore, and it cannot hold cover art at all. Download as MP3 or M4A for tags that travel."
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": "This WAV already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits."
+        },
+        "extension": ".wav",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "anOpusWithACoverClosesTooAndNamesItself",
+      "name": "an opus with a cover closes too, and the note names the container",
+      "ask": "capability",
+      "fileName": "track.opus",
+      "hasCover": true,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": false,
+          "note": "This container keeps text tags, but embedding a cover into it is not something ffmpeg can do by copying streams."
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": "This OPUS already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits."
+        },
+        "extension": ".opus",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "anOggWithoutACoverIsStillEditable",
+      "name": "an ogg without a cover is editable, cover aside",
+      "ask": "capability",
+      "fileName": "track.ogg",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": false,
+          "note": "This container keeps text tags, but embedding a cover into it is not something ffmpeg can do by copying streams."
+        },
+        "track": {
+          "tags": true,
+          "cover": false,
+          "note": "This container keeps text tags, but embedding a cover into it is not something ffmpeg can do by copying streams."
+        },
+        "extension": ".ogg",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "anAiffBorrowsTheVorbisNote",
+      "name": "an aiff borrows the same note, because the limit is the same",
+      "ask": "capability",
+      "fileName": "track.aiff",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": false,
+          "note": "This container keeps text tags, but embedding a cover into it is not something ffmpeg can do by copying streams."
+        },
+        "track": {
+          "tags": true,
+          "cover": false,
+          "note": "This container keeps text tags, but embedding a cover into it is not something ffmpeg can do by copying streams."
+        },
+        "extension": ".aiff",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "aRawAacHasNowhereToPutATag",
+      "name": "a raw aac has nowhere to put a tag, with or without a cover",
+      "comment": [
+        "The per-file rule only closes an editor that was open. A",
+        "container that could never hold tags is already shut, and its own",
+        "note is the more useful one."
+      ],
+      "ask": "capability",
+      "fileName": "track.aac",
+      "hasCover": true,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": "A raw AAC stream has no tag container. Convert it to M4A first."
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": "A raw AAC stream has no tag container. Convert it to M4A first."
+        },
+        "extension": ".aac",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "theCaseOfTheExtensionDoesNotMatter",
+      "name": "the case of the extension does not matter",
+      "ask": "capability",
+      "fileName": "TRACK.MP3",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": true,
+          "cover": true,
+          "note": null
+        },
+        "track": {
+          "tags": true,
+          "cover": true,
+          "note": null
+        },
+        "extension": ".mp3",
+        "isAudio": true
+      }
+    },
+    {
+      "id": "anMp4IsListedInTheTableAndNeverReachesIt",
+      "name": "an mp4 is listed in the capability table and can never reach it",
+      "comment": [
+        "The table says .mp4 holds everything, and nothing can ask it:",
+        "the extension is looked up in AUDIO_EXTENSIONS first and that set",
+        "has no .mp4 in it. Written down because a port that merged the",
+        "two lists would answer differently, and because the dead entry is",
+        "invisible from either file alone."
+      ],
+      "ask": "capability",
+      "fileName": "track.mp4",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "extension": null,
+        "isAudio": false
+      }
+    },
+    {
+      "id": "aVideoFileIsNotATrack",
+      "name": "a video file is not a track",
+      "ask": "capability",
+      "fileName": "clip.mkv",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "extension": null,
+        "isAudio": false
+      }
+    },
+    {
+      "id": "aNameWithNoExtensionIsNotATrack",
+      "name": "a name with no extension is not a track",
+      "ask": "capability",
+      "fileName": "track",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "extension": null,
+        "isAudio": false
+      }
+    },
+    {
+      "id": "aNameThatIsOnlyAnExtensionIsNotATrack",
+      "name": "a name that is only an extension is a hidden file, not a track",
+      "comment": [
+        "A leading dot names a hidden file rather than an extension, so",
+        "there is nothing here to look up."
+      ],
+      "ask": "capability",
+      "fileName": ".mp3",
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "extension": null,
+        "isAudio": false
+      }
+    },
+    {
+      "id": "noNameAtAllIsNotATrack",
+      "name": "no name at all is not a track",
+      "ask": "capability",
+      "fileName": null,
+      "hasCover": false,
+      "expect": {
+        "container": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "track": {
+          "tags": false,
+          "cover": false,
+          "note": null
+        },
+        "extension": null,
+        "isAudio": false
+      }
+    },
+    {
+      "id": "everyFieldIsCleanedAndKept",
+      "name": "every field is cleaned and kept",
+      "ask": "patch",
+      "body": {
+        "title": "  Sinnerman  ",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": "Pastel Blues",
+            "year": "1965",
+            "genre": "Jazz"
+          }
+        }
+      }
+    },
+    {
+      "id": "aFieldLeftOutIsCleared",
+      "name": "a field left out is cleared, which is what an empty input means",
+      "comment": [
+        "A field left out is cleared, which is what an empty input in the editor",
+        "means."
+      ],
+      "ask": "patch",
+      "body": {
+        "title": "Only this"
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": "Only this",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "controlBytesBecomeSpacesAndCollapse",
+      "name": "control bytes become spaces, and runs of space collapse to one",
+      "comment": [
+        "Tag values end up as single argv entries, never in a shell, so the real",
+        "risk is not injection but junk: a newline or a control byte written into",
+        "a file no editor can show straight again."
+      ],
+      "ask": "patch",
+      "body": {
+        "title": "A\u0000B\nC\tD    E"
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": "A B C D E",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "aValueTooLongIsCutDown",
+      "name": "a value too long for a tag is cut down",
+      "ask": "patch",
+      "body": {
+        "artist": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": null,
+            "artist": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "aValueOfOnlySpaceIsNothing",
+      "name": "a value of only whitespace is nothing at all",
+      "ask": "patch",
+      "body": {
+        "album": "   \t  "
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "aValueThatIsNotTextIsNothing",
+      "name": "a value that is not text is nothing at all",
+      "ask": "patch",
+      "body": {
+        "title": 42,
+        "artist": true,
+        "album": null,
+        "genre": ["Jazz"]
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "aYearMustBeFourDigits",
+      "name": "a year must be four digits and nothing else",
+      "ask": "patch",
+      "body": {
+        "year": "1965-05-01"
+      },
+      "expect": {
+        "patch": {
+          "error": "Use a four-digit year, or leave it empty."
+        }
+      }
+    },
+    {
+      "id": "aTwoDigitYearIsNotAYear",
+      "name": "a two-digit year is not a year",
+      "ask": "patch",
+      "body": {
+        "year": "65"
+      },
+      "expect": {
+        "patch": {
+          "error": "Use a four-digit year, or leave it empty."
+        }
+      }
+    },
+    {
+      "id": "anEmptyYearIsAllowedAndClears",
+      "name": "an empty year is allowed, and clears the field",
+      "ask": "patch",
+      "body": {
+        "year": "  "
+      },
+      "expect": {
+        "patch": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          }
+        }
+      }
+    },
+    {
+      "id": "aBodyThatIsNotAnObjectIsMalformed",
+      "name": "a body that is not an object is malformed",
+      "ask": "patch",
+      "body": "title=x",
+      "expect": {
+        "patch": {
+          "error": "Malformed request."
+        }
+      }
+    },
+    {
+      "id": "anArrayBodyIsMalformedToo",
+      "name": "an array body is malformed too",
+      "ask": "patch",
+      "body": [],
+      "expect": {
+        "patch": {
+          "error": "Malformed request."
+        }
+      }
+    },
+    {
+      "id": "aMissingBodyIsMalformed",
+      "name": "a missing body is malformed",
+      "ask": "patch",
+      "body": null,
+      "expect": {
+        "patch": {
+          "error": "Malformed request."
+        }
+      }
+    },
+    {
+      "id": "tenBytesIsNotEnoughToSay",
+      "name": "ten bytes is not enough to say what an image is",
+      "ask": "sniff",
+      "hex": "ffd8ffe000104a464946",
+      "expect": {
+        "sniffed": null
+      }
+    },
+    {
+      "id": "twelveBytesOfJpegIsAJpeg",
+      "name": "twelve bytes starting with the jpeg marker is a jpeg",
+      "ask": "sniff",
+      "hex": "ffd8ffe000104a4649460001",
+      "expect": {
+        "sniffed": "image/jpeg"
+      },
+      "comment": [
+        "Trusts the bytes over the declared type, because the declared",
+        "type arrives from outside."
+      ]
+    },
+    {
+      "id": "pngMagicIsAPng",
+      "name": "the png signature is a png",
+      "ask": "sniff",
+      "hex": "89504e470d0a1a0a0000000d",
+      "expect": {
+        "sniffed": "image/png"
+      }
+    },
+    {
+      "id": "elevenBytesIsNotAnImageYet",
+      "name": "eleven bytes is not enough either",
+      "ask": "sniff",
+      "hex": "89504e470d0a1a0a000000",
+      "expect": {
+        "sniffed": null
+      }
+    },
+    {
+      "id": "anythingElseIsNotAnImageThisAppEmbeds",
+      "name": "anything else is not an image this app will embed",
+      "ask": "sniff",
+      "hex": "474946383961010001000000",
+      "expect": {
+        "sniffed": null
+      }
+    },
+    {
+      "id": "theProbeAsksForStreamTagsTooNotJustTheContainer",
+      "name": "the probe asks for stream tags too, not only the container's",
+      "comment": [
+        "Ogg and Opus keep their Vorbis comments on the audio stream, so a reader",
+        "that only looks at the container reports a fully tagged opus as having no",
+        "tags at all."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"album\": \"Pastel Blues\"}}, \"streams\": [{\"codec_type\": \"audio\", \"codec_name\": \"mp3\", \"tags\": {\"artist\": \"Nina Simone\", \"genre\": \"Jazz\"}}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": "Pastel Blues",
+            "year": null,
+            "genre": "Jazz"
+          },
+          "hasCover": false,
+          "durationSeconds": 212.5
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "containersDisagreeOnCaseAndItDoesNotMatter",
+      "name": "containers disagree on the case of a key, and it does not matter",
+      "comment": ["FLAC writes ARTIST, MP4 writes artist."],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"TITLE\": \"Sinnerman\", \"ARTIST\": \"Nina Simone\", \"ALBUM\": \"Pastel Blues\", \"GENRE\": \"Jazz\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": "Pastel Blues",
+            "year": null,
+            "genre": "Jazz"
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "theContainerOverridesTheStream",
+      "name": "where both carry a key, the container wins over the stream",
+      "comment": [
+        "The audio stream is read first and the container overrides it, which is",
+        "the order of specificity in every format here."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"title\": \"What the container says\"}}, \"streams\": [{\"codec_type\": \"audio\", \"tags\": {\"title\": \"What the stream says\", \"artist\": \"Only the stream has this\"}}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": "What the container says",
+            "artist": "Only the stream has this",
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "onlyTheFirstAudioStreamsTagsAreRead",
+      "name": "only the first audio stream's tags are read",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"h264\", \"tags\": {\"title\": \"Not from a video stream\"}}, {\"codec_type\": \"audio\", \"tags\": {\"title\": \"From the audio\"}}, {\"codec_type\": \"audio\", \"tags\": {\"title\": \"Not the second one\"}}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": "From the audio",
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aTagValueThatIsNotTextIsNotATag",
+      "name": "a tag whose value is not text is not a tag",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"title\": 1965, \"artist\": \"Nina Simone\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": "Nina Simone",
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "theRiffKeysAreReadToo",
+      "name": "the RIFF INFO keys are read too, which is all a wav has",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"INAM\": \"Sinnerman\", \"IART\": \"Nina Simone\", \"IPRD\": \"Pastel Blues\", \"IGNR\": \"Jazz\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": "Pastel Blues",
+            "year": null,
+            "genre": "Jazz"
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "theAlbumArtistStandsInForAMissingArtist",
+      "name": "the album artist stands in for a missing artist",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"album_artist\": \"Nina Simone\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": "Nina Simone",
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "onlyTheYearIsKeptOutOfAFullDate",
+      "name": "only the year is kept out of a full date",
+      "comment": [
+        "A tag often holds a full date; the editor only ever shows the year."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"date\": \"1965-05-01T00:00:00Z\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": "1965",
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "theDateKeysAreTriedInOrder",
+      "name": "the date keys are tried in order, and creation_time is not one of them",
+      "comment": [
+        "Deliberately not creation_time: that is when the file was muxed, which",
+        "for anything re-tagged would read back as this year's release."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"creation_time\": \"2026-01-01\", \"originalyear\": \"1965\", \"tyer\": \"1999\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": "1999",
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aDateWithNoYearInItIsNoYear",
+      "name": "a date with no four-digit run in it is no year at all",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"tags\": {\"date\": \"65\"}}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "anAttachedPictureIsACover",
+      "name": "a stream marked as an attached picture is a cover",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"h264\", \"disposition\": {\"attached_pic\": 1}}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": true,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aStillImageCodecIsACoverEvenUnmarked",
+      "name": "a still-image codec on a video stream is a cover even unmarked",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\"}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": true,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aRealVideoStreamIsNotACover",
+      "name": "a real video stream is not a cover",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"vp9\"}]}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aDurationOfZeroIsNoDuration",
+      "name": "a duration of zero, or one that is not a number, is no duration",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"0\"}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aDurationThatIsNotANumberIsNoDuration",
+      "name": "a duration ffprobe could not measure is no duration",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"N/A\"}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "anUnreadableAnswerIsNotAFile",
+      "name": "an answer that is not JSON means the file could not be read",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "not json at all"
+      },
+      "expect": {
+        "failed": "Could not read that file."
+      }
+    },
+    {
+      "id": "aFailedProbeCarriesItsOwnComplaint",
+      "name": "a failed probe carries its own complaint through, whole",
+      "comment": [
+        "Nothing here shortens it: this one is read by a caller that catches it,",
+        "and the editor's own error path is the one that cuts it to a line."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "",
+        "probe_exit": 1,
+        "probe_stderr": "a/track.mp3: Invalid data found when processing input"
+      },
+      "expect": {
+        "failed": "a/track.mp3: Invalid data found when processing input\n"
+      }
+    },
+    {
+      "id": "noCoverMeansNoSecondCall",
+      "name": "a file with no cover is never handed to ffmpeg at all",
+      "comment": [
+        "Null simply means there is no cover in there, which is the common case",
+        "for anything Pullbox downloaded before tags were kept."
+      ],
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "cover": null,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theCoverIsPulledOutWithoutTouchingTheFile",
+      "name": "the cover is pulled out without touching the file",
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}",
+        "cover": "\\377\\330\\377\\340\\000\\020JFIF\\000\\001"
+      },
+      "expect": {
+        "cover": {
+          "bytes": "ffd8ffe000104a4649460001",
+          "contentType": "image/jpeg"
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            "<root>/a/track.mp3",
+            "-map",
+            "0:v:0",
+            "-frames:v",
+            "1",
+            "-c",
+            "copy",
+            "-f",
+            "image2pipe",
+            "-"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aCoverThatIsNotAnImageWeKnowIsCalledJpeg",
+      "name": "a cover whose bytes name no format is still handed over as a jpeg",
+      "comment": [
+        "The declared type is the fallback rather than the answer, because this",
+        "one came out of the file rather than off a request."
+      ],
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"png\"}]}",
+        "cover": "GIF89a\\001\\000\\001\\000\\000\\000"
+      },
+      "expect": {
+        "cover": {
+          "bytes": "474946383961010001000000",
+          "contentType": "image/jpeg"
+        }
+      }
+    },
+    {
+      "id": "anEmptyCoverIsNoCover",
+      "name": "an empty answer from ffmpeg is no cover",
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"mjpeg\"}]}",
+        "cover": ""
+      },
+      "expect": {
+        "cover": null
+      }
+    },
+    {
+      "id": "aFailedExtractionIsNoCoverRatherThanAnError",
+      "name": "a failed extraction is no cover, rather than an error",
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"mjpeg\"}]}",
+        "cover": "\\377\\330\\377",
+        "cover_exit": 1
+      },
+      "expect": {
+        "cover": null
+      }
+    },
+    {
+      "id": "aFileThatCannotBeProbedHasNoCover",
+      "name": "a file that cannot even be probed has no cover",
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "not json at all"
+      },
+      "expect": {
+        "cover": null
+      }
+    },
+    {
+      "id": "tagsAreWrittenByRemuxingBesideTheOriginal",
+      "name": "tags are written by remuxing beside the original, then renaming over it",
+      "comment": [
+        "Tags are not editable in place: every one of these containers needs the",
+        "stream rewritten around the new header. So the whole file is remuxed",
+        "beside itself — stream copy, no re-encode, so the audio is bit-identical",
+        "— and the original is only replaced once ffmpeg has exited 0 and left",
+        "something real behind."
+      ],
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.mp3",
+            "-map",
+            "0:a:0",
+            "-c",
+            "copy",
+            "-id3v2_version",
+            "3",
+            "-metadata",
+            "title=Sinnerman",
+            "-metadata",
+            "artist=Nina Simone",
+            "-metadata",
+            "album=Pastel Blues",
+            "-metadata",
+            "date=1965",
+            "-metadata",
+            "genre=Jazz",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.mp3"
+          ]
+        ],
+        "remaining": ["track.mp3"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "theCoverIsCarriedThroughWhenItCanBe",
+      "name": "a cover already there is carried through, and marked as the attached picture",
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.mp3",
+            "-map",
+            "0:a:0",
+            "-map",
+            "0:v:0",
+            "-c",
+            "copy",
+            "-disposition:v:0",
+            "attached_pic",
+            "-id3v2_version",
+            "3",
+            "-metadata",
+            "title=Sinnerman",
+            "-metadata",
+            "artist=Nina Simone",
+            "-metadata",
+            "album=Pastel Blues",
+            "-metadata",
+            "date=1965",
+            "-metadata",
+            "genre=Jazz",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.mp3"
+          ]
+        ],
+        "remaining": ["track.mp3"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "aNewCoverComesInAsASecondInput",
+      "name": "a new cover comes in as a second input, and the old one is not mapped",
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "cover": {
+        "kind": "replace",
+        "hex": "ffd8ffe000104a4649460001"
+      },
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.mp3",
+            "-i",
+            "<root>/a/.pullbox-cover-<stamp>",
+            "-map",
+            "0:a:0",
+            "-map",
+            "1:v:0",
+            "-c",
+            "copy",
+            "-disposition:v:0",
+            "attached_pic",
+            "-id3v2_version",
+            "3",
+            "-metadata",
+            "title=Sinnerman",
+            "-metadata",
+            "artist=Nina Simone",
+            "-metadata",
+            "album=Pastel Blues",
+            "-metadata",
+            "date=1965",
+            "-metadata",
+            "genre=Jazz",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.mp3"
+          ]
+        ],
+        "remaining": ["track.mp3"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "removingACoverMapsNoVideoAtAll",
+      "name": "removing a cover maps no video stream at all",
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "cover": {
+        "kind": "remove"
+      },
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.mp3",
+            "-map",
+            "0:a:0",
+            "-c",
+            "copy",
+            "-id3v2_version",
+            "3",
+            "-metadata",
+            "title=Sinnerman",
+            "-metadata",
+            "artist=Nina Simone",
+            "-metadata",
+            "album=Pastel Blues",
+            "-metadata",
+            "date=1965",
+            "-metadata",
+            "genre=Jazz",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.mp3"
+          ]
+        ],
+        "remaining": ["track.mp3"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "onlyAnMp3NeedsTheOlderId3Version",
+      "name": "only an mp3 is asked for the older ID3 version",
+      "comment": [
+        "Without this the cover lands in an ID3v2.4 frame that Finder and the",
+        "Music app both decline to read."
+      ],
+      "ask": "write",
+      "file": "a/track.flac",
+      "fileName": "track.flac",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "files": {
+        "a/track.flac": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.flac"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.flac",
+            "-map",
+            "0:a:0",
+            "-c",
+            "copy",
+            "-metadata",
+            "title=Sinnerman",
+            "-metadata",
+            "artist=Nina Simone",
+            "-metadata",
+            "album=Pastel Blues",
+            "-metadata",
+            "date=1965",
+            "-metadata",
+            "genre=Jazz",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.flac"
+          ]
+        ],
+        "remaining": ["track.flac"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "aClearedFieldIsClearedInTheFile",
+      "name": "a field left empty is cleared in the file, not left alone",
+      "comment": [
+        "An empty assignment is how ffmpeg deletes a tag, so clearing a field in",
+        "the editor clears it in the file."
+      ],
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Only this",
+        "artist": null,
+        "album": null,
+        "year": null,
+        "genre": null
+      },
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "wrote": true,
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ],
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            "<root>/a/track.mp3",
+            "-map",
+            "0:a:0",
+            "-c",
+            "copy",
+            "-id3v2_version",
+            "3",
+            "-metadata",
+            "title=Only this",
+            "-metadata",
+            "artist=",
+            "-metadata",
+            "album=",
+            "-metadata",
+            "date=",
+            "-metadata",
+            "genre=",
+            "--",
+            "<root>/a/.pullbox-tag-<stamp>.mp3"
+          ]
+        ],
+        "remaining": ["track.mp3"],
+        "fileSize": 2048
+      }
+    },
+    {
+      "id": "aContainerThatCannotHoldTagsIsNeverOpened",
+      "name": "a container that cannot hold tags is never even probed",
+      "ask": "write",
+      "file": "a/track.aac",
+      "fileName": "track.aac",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "files": {
+        "a/track.aac": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "failed": "A raw AAC stream has no tag container. Convert it to M4A first.",
+        "remaining": ["track.aac"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "aCoverIsRefusedByAContainerThatCannotHoldOne",
+      "name": "a new cover is refused by a container that cannot hold one",
+      "ask": "write",
+      "file": "a/track.wav",
+      "fileName": "track.wav",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "cover": {
+        "kind": "replace",
+        "hex": "ffd8ffe000104a4649460001"
+      },
+      "files": {
+        "a/track.wav": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "failed": "WAV stores text tags in a chunk many players ignore, and it cannot hold cover art at all. Download as MP3 or M4A for tags that travel.",
+        "remaining": ["track.wav"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "aCoverThatCannotSurviveIsNeverDroppedOnTheQuiet",
+      "name": "a cover that cannot survive the remux stops the write rather than vanishing",
+      "comment": [
+        "The same rule the UI shows, enforced here as well. This one has to probe",
+        "first, because whether the file has a cover is not something the name",
+        "can answer."
+      ],
+      "ask": "write",
+      "file": "a/track.wav",
+      "fileName": "track.wav",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "files": {
+        "a/track.wav": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}",
+        "written_bytes": 2048
+      },
+      "expect": {
+        "failed": "This WAV already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits.",
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.wav"
+          ]
+        ],
+        "remaining": ["track.wav"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "anEmptyResultIsNotASaveAndLeavesNothingBehind",
+      "name": "an empty result is not a save, and leaves no temporary behind",
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "argv": false,
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "written_bytes": 0
+      },
+      "expect": {
+        "failed": "Writing the tags produced an empty file.",
+        "remaining": ["track.mp3"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "aFailedWriteReportsItsLastLineAndKeepsTheOriginal",
+      "name": "a failed write reports ffmpeg's last line, and the original is untouched",
+      "comment": [
+        "ffmpeg talks in paragraphs; a form field needs one line. This reader",
+        "takes the LAST useful line, unlike the two in jobs and gallery that take",
+        "the first: ffmpeg's closing line is the one that says what went wrong,",
+        "where yt-dlp labels its own and gallery-dl buries it."
+      ],
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "argv": false,
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "write_exit": 1,
+        "write_stderr": "[mp3 @ 0x7f] opening the file\\nInvalid argument\\n"
+      },
+      "expect": {
+        "failed": "Invalid argument",
+        "remaining": ["track.mp3"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "aFailureBeforeAnythingWasWrittenStillCleansUp",
+      "name": "a failure that wrote nothing still leaves nothing behind",
+      "comment": [
+        "Only ever removes the temporaries this function created. The original is",
+        "never a candidate for deletion, on any path through here."
+      ],
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "argv": false,
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}",
+        "write_exit": 1,
+        "write_stderr": "No such file"
+      },
+      "expect": {
+        "failed": "No such file",
+        "remaining": ["track.mp3"],
+        "fileSize": 1024
+      }
+    },
+    {
+      "id": "onlyFinishedDownloadsThatAreAudioAreTracks",
+      "name": "only finished downloads whose own file is audio are tracks",
+      "comment": [
+        "A video download is not a track and never appears here, which is why this",
+        "filters on the produced file rather than on the quality that was asked",
+        "for."
+      ],
+      "ask": "tracks",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": {
+            "track": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": null,
+            "releaseYear": null,
+            "genre": null
+          },
+          "createdAt": 1000
+        },
+        {
+          "id": "b",
+          "url": "https://example.test/b",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A video",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/b/clip.mkv",
+          "fileName": "clip.mkv",
+          "fileSize": 4096,
+          "music": null,
+          "createdAt": 1000
+        },
+        {
+          "id": "c",
+          "url": "https://example.test/c",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Still going",
+          "thumbnail": null,
+          "status": "downloading",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/c/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        },
+        {
+          "id": "d",
+          "url": "https://example.test/d",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "It failed",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/d/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024,
+        "b/clip.mkv": 4096,
+        "c/track.mp3": 1,
+        "d/track.mp3": 1
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "tracks": [
+          {
+            "id": "a",
+            "jobTitle": "A song",
+            "fileName": "track.mp3",
+            "fileSize": 1024,
+            "durationSeconds": 212.5,
+            "tags": {
+              "title": "Sinnerman",
+              "artist": "Nina Simone",
+              "album": null,
+              "year": null,
+              "genre": null
+            },
+            "sourceTags": {
+              "track": "Sinnerman",
+              "artist": "Nina Simone",
+              "album": null,
+              "releaseYear": null,
+              "genre": null
+            },
+            "hasCover": false,
+            "capability": {
+              "tags": true,
+              "cover": true,
+              "note": null
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFileBesideTheOutputFolderIsNotATrack",
+      "name": "a folder whose name merely starts with the output folder's is not inside it",
+      "comment": [
+        "Resolving an id always goes through the registry and then re-checks that",
+        "the path is inside the output folder, exactly as the file route does.",
+        "The separator in that check is what makes a sibling named like the root",
+        "fail rather than pass."
+      ],
+      "ask": "tracks",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Elsewhere",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<outside>/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "outside": {
+        "track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "tracks": []
+      }
+    },
+    {
+      "id": "aTrackThatCannotBeProbedStillAppears",
+      "name": "a track that cannot be probed still appears, with nothing filled in",
+      "comment": [
+        "A file that cannot be probed still belongs in the list; it just shows up",
+        "with nothing filled in rather than taking the whole view down."
+      ],
+      "ask": "tracks",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "not json at all"
+      },
+      "expect": {
+        "tracks": [
+          {
+            "id": "a",
+            "jobTitle": "A song",
+            "fileName": "track.mp3",
+            "fileSize": 1024,
+            "durationSeconds": null,
+            "tags": {
+              "title": null,
+              "artist": null,
+              "album": null,
+              "year": null,
+              "genre": null
+            },
+            "sourceTags": null,
+            "hasCover": false,
+            "capability": {
+              "tags": true,
+              "cover": true,
+              "note": null
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "theCapabilityIsThePerFileOneNotTheContainersAlone",
+      "name": "the capability a track reports is the per-file one, cover and all",
+      "ask": "tracks",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.opus",
+          "fileName": "track.opus",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.opus": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}, {\"codec_type\": \"video\", \"codec_name\": \"mjpeg\", \"disposition\": {\"attached_pic\": 1}}]}"
+      },
+      "expect": {
+        "tracks": [
+          {
+            "id": "a",
+            "jobTitle": "A song",
+            "fileName": "track.opus",
+            "fileSize": 1024,
+            "durationSeconds": null,
+            "tags": {
+              "title": null,
+              "artist": null,
+              "album": null,
+              "year": null,
+              "genre": null
+            },
+            "sourceTags": null,
+            "hasCover": true,
+            "capability": {
+              "tags": false,
+              "cover": false,
+              "note": "This OPUS already carries a cover that cannot survive a re-tag, so Pullbox will not rewrite it. Download the track as MP3 or M4A to edit its credits."
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "theTagsComeFromTheFileAndTheSourceTagsFromTheIndex",
+      "name": "the tags come from the file; what the source said stays beside them",
+      "comment": [
+        "Read out of the file itself, so it reflects every edit immediately. What",
+        "the source said at download time is offered as a one-click fill, not as",
+        "the truth."
+      ],
+      "ask": "describe",
+      "job": "a",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": {
+            "track": "What the source called it",
+            "artist": "Someone else",
+            "album": "Some album",
+            "releaseYear": 1965,
+            "genre": "Jazz"
+          },
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "track": {
+          "id": "a",
+          "jobTitle": "A song",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "durationSeconds": 212.5,
+          "tags": {
+            "title": "Sinnerman",
+            "artist": "Nina Simone",
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "sourceTags": {
+            "track": "What the source called it",
+            "artist": "Someone else",
+            "album": "Some album",
+            "releaseYear": 1965,
+            "genre": "Jazz"
+          },
+          "hasCover": false,
+          "capability": {
+            "tags": true,
+            "cover": true,
+            "note": null
+          },
+          "createdAt": 1000
+        }
+      }
+    },
+    {
+      "id": "anIdThatIsNotATrackDescribesNothing",
+      "name": "an id that names a video download describes nothing",
+      "ask": "describe",
+      "job": "b",
+      "argv": false,
+      "stored": [
+        {
+          "id": "b",
+          "url": "https://example.test/b",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A video",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/b/clip.mkv",
+          "fileName": "clip.mkv",
+          "fileSize": 4096,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "b/clip.mkv": 4096
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "track": null
+      }
+    },
+    {
+      "id": "anIdNobodyKnowsDescribesNothing",
+      "name": "an id nobody knows describes nothing",
+      "ask": "describe",
+      "job": "nope",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "track": null
+      }
+    },
+    {
+      "id": "aJobWithNoFileNameIsNotATrackAtAll",
+      "name": "a job that forgot its file name is not a track at all",
+      "ask": "describe",
+      "job": "a",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": null,
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "track": null
+      },
+      "comment": [
+        "Both readers end their file name with `?? path.basename(filePath)`, and",
+        "neither fallback can run: resolving an id refuses a job whose fileName is",
+        "not an audio name, and a job with no fileName has no audio name. Written",
+        "down because a port that dropped the fallback would behave identically,",
+        "and one that dropped the refusal instead would not."
+      ]
+    },
+    {
+      "id": "theSecondReadOfAnUnchangedFileIsTheCachedOne",
+      "name": "the second read of an unchanged file never reaches ffprobe again",
+      "comment": [
+        "One ffprobe per file is cheap, but the library re-reads on every poll and",
+        "after every save. The stub answers differently the second time, so the",
+        "old answer coming back is the cache showing its work."
+      ],
+      "ask": "cached",
+      "job": "a",
+      "file": "a/track.mp3",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}",
+        "probe2": "{\"format\": {\"tags\": {\"title\": \"The second answer\"}}}"
+      },
+      "expect": {
+        "first": {
+          "title": "Sinnerman",
+          "artist": "Nina Simone",
+          "album": null,
+          "year": null,
+          "genre": null
+        },
+        "second": {
+          "title": "Sinnerman",
+          "artist": "Nina Simone",
+          "album": null,
+          "year": null,
+          "genre": null
+        },
+        "argv": [
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:format_tags:stream_tags:stream=codec_type,codec_name,disposition",
+            "-of",
+            "json",
+            "--",
+            "<root>/a/track.mp3"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "forgettingAFileMakesTheNextReadRealAgain",
+      "name": "forgetting a file makes the next read real again",
+      "ask": "cached",
+      "job": "a",
+      "file": "a/track.mp3",
+      "forget": true,
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}",
+        "probe2": "{\"format\": {\"tags\": {\"title\": \"The second answer\"}}}"
+      },
+      "expect": {
+        "first": {
+          "title": "Sinnerman",
+          "artist": "Nina Simone",
+          "album": null,
+          "year": null,
+          "genre": null
+        },
+        "second": {
+          "title": "The second answer",
+          "artist": null,
+          "album": null,
+          "year": null,
+          "genre": null
+        }
+      }
+    },
+    {
+      "id": "anEditInvalidatesItsOwnCacheEntry",
+      "name": "a file that changed underneath invalidates its own entry",
+      "comment": [
+        "Keying on size and mtime means an edit invalidates its own entry without",
+        "anything having to remember to."
+      ],
+      "ask": "cached",
+      "job": "a",
+      "file": "a/track.mp3",
+      "rewrite": 2048,
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "done",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"212.5\", \"tags\": {\"title\": \"Sinnerman\", \"artist\": \"Nina Simone\"}}, \"streams\": [{\"codec_type\": \"audio\"}]}",
+        "probe2": "{\"format\": {\"tags\": {\"title\": \"The second answer\"}}}"
+      },
+      "expect": {
+        "first": {
+          "title": "Sinnerman",
+          "artist": "Nina Simone",
+          "album": null,
+          "year": null,
+          "genre": null
+        },
+        "second": {
+          "title": "The second answer",
+          "artist": null,
+          "album": null,
+          "year": null,
+          "genre": null
+        }
+      }
+    },
+    {
+      "id": "aCoverLargerThanTheCeilingIsNotRead",
+      "name": "a cover claiming to be larger than the ceiling is cut off, not read",
+      "comment": [
+        "A cover is a picture, not a payload. A cover stream is bounded; a corrupt",
+        "file claiming otherwise is not allowed to fill memory, so the child is",
+        "killed mid-stream and the read comes back as no cover."
+      ],
+      "ask": "cover",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"video\", \"codec_name\": \"mjpeg\"}]}",
+        "cover_megabytes": 13
+      },
+      "expect": {
+        "cover": null
+      }
+    },
+    {
+      "id": "aToolThatIsNotInstalledSaysSoByName",
+      "name": "a tool that is not installed says so, by its own name",
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "absentTools": true,
+      "stub": {
+        "probe": "{}"
+      },
+      "expect": {
+        "failed": "ffprobe is not installed or not on PATH."
+      }
+    },
+    {
+      "id": "aDownloadStillRunningIsNotATrackYet",
+      "name": "a download still running is not a track yet, file or no file",
+      "comment": [
+        "A half-written file is audio by its name and not yet a recording, so the",
+        "status is checked where the id is resolved rather than only where the list",
+        "is built. A restart turns a download that was in flight into a failure, so",
+        "either reading of the status refuses it."
+      ],
+      "ask": "describe",
+      "job": "a",
+      "argv": false,
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A song",
+          "thumbnail": null,
+          "status": "downloading",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/track.mp3",
+          "fileName": "track.mp3",
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/track.mp3": 512
+      },
+      "stub": {
+        "probe": "{}"
+      },
+      "expect": {
+        "track": null
+      }
+    },
+    {
+      "id": "ffmpegExitingCleanlyWithNothingWrittenIsNotASave",
+      "name": "ffmpeg exiting cleanly with nothing written is not a save",
+      "ask": "write",
+      "file": "a/track.mp3",
+      "tags": {
+        "title": "Sinnerman",
+        "artist": "Nina Simone",
+        "album": "Pastel Blues",
+        "year": "1965",
+        "genre": "Jazz"
+      },
+      "argv": false,
+      "files": {
+        "a/track.mp3": 1024
+      },
+      "stub": {
+        "probe": "{\"streams\": [{\"codec_type\": \"audio\"}]}"
+      },
+      "expect": {
+        "failed": "<from the filesystem>",
+        "remaining": ["track.mp3"],
+        "fileSize": 1024
+      },
+      "comment": [
+        "The claim is that a missing output does not become a success and that the",
+        "original keeps its bytes. What the runtime calls a stat that finds nothing",
+        "is not the claim: Node and Rust word that differently, and neither wording",
+        "comes from this module, so the harnesses stand a token in for it."
+      ],
+      "failedIsFromTheFilesystem": true
+    },
+    {
+      "id": "aDurationOfInfinityIsNoDuration",
+      "name": "a duration of infinity is no duration",
+      "comment": [
+        "Not reachable from a healthy file, and the reason the check is for a finite",
+        "number rather than only for a positive one: infinity is greater than zero",
+        "and is not a length. The two readings cannot be told apart from here,",
+        "though — JSON writes infinity as null in both languages — so this pins the",
+        "answer and not the branch that produced it."
+      ],
+      "ask": "facts",
+      "file": "a/track.mp3",
+      "argv": false,
+      "stub": {
+        "probe": "{\"format\": {\"duration\": \"Infinity\"}}"
+      },
+      "expect": {
+        "facts": {
+          "tags": {
+            "title": null,
+            "artist": null,
+            "album": null,
+            "year": null,
+            "genre": null
+          },
+          "hasCover": false,
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "twoBytesOfJpegIsNotEnoughOfTheMarker",
+      "name": "twelve bytes that only begin like a jpeg are not a jpeg",
+      "ask": "sniff",
+      "hex": "ffd8000104a4649460000102",
+      "expect": {
+        "sniffed": null
+      }
+    },
+    {
+      "id": "threeBytesOfPngIsNotEnoughOfTheSignature",
+      "name": "three bytes of the png signature are not enough of it",
+      "ask": "sniff",
+      "hex": "89504e000d0a1a0a0000000d",
+      "expect": {
+        "sniffed": null
+      }
+    }
+  ]
+}
