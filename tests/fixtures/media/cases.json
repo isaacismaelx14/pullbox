@@ -986,6 +986,103 @@
           "hardware": false
         }
       }
+    },
+    {
+      "id": "encoderMemoisesSuccess",
+      "name": "the chosen encoder is probed once, not per job",
+      "comment": [
+        "Asked twice and the stub records one probe. The spawns are",
+        "nothing against an encode, but they should not be paid per job."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n",
+        "works": "libx265"
+      },
+      "ask": "pickTwice",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          },
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          }
+        ]
+      },
+      "argv": ["libx265"]
+    },
+    {
+      "id": "encoderResetReprobes",
+      "name": "a reset makes the next job probe again",
+      "comment": [
+        "What a tool install needs: a different ffmpeg may be built with",
+        "a different set of encoders, so whatever was chosen from the",
+        "previous one is no longer an answer. Two probes recorded, where",
+        "the memo scenario above records one."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n",
+        "works": "libx265"
+      },
+      "ask": "pickResetPick",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          },
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          }
+        ]
+      },
+      "argv": ["libx265", "libx265"]
+    },
+    {
+      "id": "encoderFailureNotRemembered",
+      "name": "a failed probe is not remembered",
+      "comment": [
+        "The next attempt may come after the user installed a build that",
+        "works, so the whole ladder is walked again rather than the",
+        "failure being served from the memo."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D hevc_nvenc          Some H.26x encoder\n V....D libx265             Some H.26x encoder\n",
+        "works": ""
+      },
+      "ask": "pickTwice",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+          },
+          {
+            "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+          }
+        ]
+      },
+      "argv": ["hevc_nvenc", "libx265", "hevc_nvenc", "libx265"]
     }
   ]
 }

@@ -12,7 +12,7 @@
 //! is made to encode a single frame before it is trusted.
 
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use regex::Regex;
@@ -185,16 +185,49 @@ pub fn choose_encoder(ffmpeg: &str) -> Result<VideoEncoder, String> {
 /// Settled once per process. The probe costs a couple of short spawns, which
 /// is nothing against an encode, but it should not be paid per job.
 ///
-/// Only a success is remembered: the next attempt may come after the user
-/// installed a build that works, which is what a `OnceLock` gives for free.
-/// Two callers racing may both probe where the TypeScript's shared promise
-/// would have one wait for the other — that costs a spawn, not an answer.
-pub fn pick_video_encoder() -> Result<VideoEncoder, String> {
-    if let Some(found) = CHOSEN.get() {
-        return Ok(*found);
-    }
-    let chosen = choose_encoder(&resolve_tool(Tool::Ffmpeg))?;
-    Ok(*CHOSEN.get_or_init(|| chosen))
+/// A `Mutex<Option<_>>` rather than a `OnceLock`, because this has to be
+/// forgettable: installing a tool replaces ffmpeg with a build that may carry
+/// a different set of encoders, and [`reset_video_encoder`] is how that is
+/// said. A `OnceLock` can only be set, which made the first version of this
+/// module unable to express what the TypeScript does.
+///
+/// Two callers racing may both probe, where the TypeScript's shared promise
+/// has the second one wait for the first — that costs a spawn, not an answer,
+/// so the lock is held only around the memo and never across the probe.
+static CHOSEN: Mutex<Option<VideoEncoder>> = Mutex::new(None);
+
+fn memo() -> std::sync::MutexGuard<'static, Option<VideoEncoder>> {
+    CHOSEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-static CHOSEN: OnceLock<VideoEncoder> = OnceLock::new();
+/// Forgets the chosen encoder, so the next job probes again.
+///
+/// Called after a tool install: a different ffmpeg may be built with a
+/// different set of encoders, so whatever was chosen from the previous one is
+/// no longer an answer.
+pub fn reset_video_encoder() {
+    *memo() = None;
+}
+
+pub fn pick_video_encoder() -> Result<VideoEncoder, String> {
+    pick_video_encoder_in(&resolve_tool(Tool::Ffmpeg))
+}
+
+/// The same answer against a named ffmpeg, which is how the fixture reaches
+/// the memo: the TypeScript varies the binary through the environment and one
+/// process per scenario, where here the path is an argument.
+pub fn pick_video_encoder_in(ffmpeg: &str) -> Result<VideoEncoder, String> {
+    if let Some(found) = *memo() {
+        return Ok(found);
+    }
+    // Probed with the lock released: it is two spawns and up to forty seconds
+    // of waiting, and nothing else here needs to be serialised against it.
+    let chosen = choose_encoder(ffmpeg)?;
+    // A failed probe is deliberately not remembered: the next attempt may come
+    // after the user installed a build that works. Only this line records,
+    // and it is only reached by a success.
+    *memo() = Some(chosen);
+    Ok(chosen)
+}

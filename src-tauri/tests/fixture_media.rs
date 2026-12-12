@@ -169,6 +169,22 @@ fn matches_the_typescript_fixtures() {
                 bin.as_deref()
                     .expect("an encoder scenario stubs its binary"),
             )),
+            // The memo is process-global where the TypeScript gets a fresh
+            // process per scenario, so it is cleared here first. A reset that
+            // did nothing would leave the previous scenario's answer in place
+            // and record no probe at all, which fails rather than passes.
+            ask @ ("pickTwice" | "pickResetPick") => {
+                let ffmpeg = bin
+                    .as_deref()
+                    .expect("an encoder scenario stubs its binary");
+                video_encoder::reset_video_encoder();
+                let first = video_encoder::pick_video_encoder_in(ffmpeg);
+                if ask == "pickResetPick" {
+                    video_encoder::reset_video_encoder();
+                }
+                let second = video_encoder::pick_video_encoder_in(ffmpeg);
+                json!({ "ok": [answer(first), answer(second)] })
+            }
             other => panic!("{id}: the harness does not know how to ask \"{other}\""),
         };
         covered += 1;

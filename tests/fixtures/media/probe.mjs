@@ -20,6 +20,19 @@ const fail = (error) => ({
   threw: error instanceof Error ? error.message : String(error),
 });
 
+/**
+ * One answer, whichever way it went. The memo scenarios ask twice and have to
+ * report both answers even when the first one threw: a probe that failed must
+ * not be remembered, and the only way to see that is to ask again.
+ */
+const settle = async (make) => {
+  try {
+    return { ok: await make() };
+  } catch (error) {
+    return fail(error);
+  }
+};
+
 let answer;
 try {
   if (ask === "usesGallery") {
@@ -39,6 +52,19 @@ try {
   } else if (ask === "pickVideoEncoder") {
     const encoder = await import("../../../src/lib/video-encoder.ts");
     answer = { ok: await encoder.pickVideoEncoder() };
+  } else if (ask === "pickTwice") {
+    const encoder = await import("../../../src/lib/video-encoder.ts");
+    answer = {
+      ok: [
+        await settle(() => encoder.pickVideoEncoder()),
+        await settle(() => encoder.pickVideoEncoder()),
+      ],
+    };
+  } else if (ask === "pickResetPick") {
+    const encoder = await import("../../../src/lib/video-encoder.ts");
+    const first = await settle(() => encoder.pickVideoEncoder());
+    encoder.resetVideoEncoder();
+    answer = { ok: [first, await settle(() => encoder.pickVideoEncoder())] };
   } else {
     throw new Error(`the probe does not know how to answer "${ask}"`);
   }
