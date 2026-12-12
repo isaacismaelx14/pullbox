@@ -39,3 +39,28 @@ pub fn js_slice(text: &str, start: isize, end: Option<isize>) -> &str {
     let to = resolve(end.unwrap_or(len));
     if to <= from { "" } else { &text[from..to] }
 }
+
+/// `String.prototype.slice(0, units)` for text that may not be ASCII.
+///
+/// JavaScript counts UTF-16 code units, so three hundred accented characters
+/// are six hundred bytes: a byte slice would cut in a different place and
+/// could panic on a character boundary. [`js_slice`] above stays as it is
+/// because every caller of it works on ASCII.
+///
+/// One known divergence, and it cannot be closed: where the cut falls between
+/// the halves of a surrogate pair JavaScript keeps the lone high surrogate,
+/// which a Rust `String` cannot hold, so the character is dropped here
+/// instead. Everything reaching this is an error message meant for a human.
+pub fn slice_utf16(text: &str, units: usize) -> String {
+    let mut taken = 0usize;
+    let mut end = text.len();
+    for (index, character) in text.char_indices() {
+        let width = character.len_utf16();
+        if taken + width > units {
+            end = index;
+            break;
+        }
+        taken += width;
+    }
+    text[..end].to_string()
+}

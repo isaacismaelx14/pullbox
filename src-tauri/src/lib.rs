@@ -8,17 +8,20 @@
 //! piece of real logic down here — the BitTorrent engine in [`torrent`].
 
 pub mod compress_presets;
+pub mod gallery;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;
 pub mod paths;
 pub mod preferences;
+pub mod spawn;
 pub mod tool_sources;
 pub mod tools;
 pub mod torrent;
 pub mod track_name;
 pub mod validate;
 pub mod version_pairs;
+pub mod video_encoder;
 pub mod youtube_versions;
 pub mod zip;
 
