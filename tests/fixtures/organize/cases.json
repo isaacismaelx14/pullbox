@@ -143,6 +143,50 @@
       }
     },
     {
+      "id": "anAttachedPicOfOnePointZeroIsStillCoverArt",
+      "name": "a disposition written as 1.0 is the same 1",
+      "comment": [
+        "JSON holds 1 and 1.0 as the same number and JavaScript compares them",
+        "as one. A reader that asks for an integer gets nothing from 1.0 and",
+        "would call this file a video. ffprobe writes the integer, and the",
+        "spelling is not ffprobe's promise to keep."
+      ],
+      "files": {
+        "{{root}}/j1/tagged.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "tagged.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            },
+            {
+              "codec_type": "video",
+              "codec_name": "mjpeg",
+              "disposition": {
+                "attached_pic": 1.0
+              }
+            }
+          ],
+          "format": {
+            "duration": "180"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/tagged.mp3",
+      "expect": {
+        "classification": {
+          "kind": "music",
+          "evidence": "Audio only · aac · 3:00",
+          "durationSeconds": 180
+        }
+      }
+    },
+    {
       "id": "aLongVideoIsAMovie",
       "name": "thirty-five minutes is a movie",
       "files": {

@@ -12,6 +12,7 @@ pub mod gallery;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;
+pub mod organize;
 pub mod paths;
 pub mod preferences;
 pub mod probe_cache;
