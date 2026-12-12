@@ -14,6 +14,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ffprobeStub } from "../ffprobe-stub.mjs";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cases = JSON.parse(
   await fs.readFile(path.join(here, "cases.json"), "utf8"),
@@ -21,32 +23,6 @@ const cases = JSON.parse(
 
 /** The stub is a shell script, so these scenarios do not run on Windows. */
 const spawns = process.platform !== "win32";
-
-const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-
-/**
- * An ffprobe that answers from the scenario rather than from the file. The
- * answers are written into the script instead of being read from somewhere at
- * run time, so one stub is one scenario and there is nothing to get stale.
- */
-function stubSource(probes) {
-  const arms = Object.entries(probes ?? {}).map(
-    ([name, answer]) =>
-      `  ${quote(name)}) printf '%s' ${quote(JSON.stringify(answer))} ;;`,
-  );
-  return [
-    "#!/bin/sh",
-    "# Stands in for ffprobe. The path is the last argument, after the --.",
-    'for last in "$@"; do :; done',
-    'case "${last##*/}" in',
-    ...arms,
-    "  # Nothing canned for this file, so ffprobe refuses it and the caller is",
-    "  # left with the name to go on.",
-    "  *) exit 1 ;;",
-    "esac",
-    "",
-  ].join("\n");
-}
 
 function run(command, args, env) {
   return new Promise((resolve, reject) => {
@@ -80,7 +56,7 @@ for (const scenario of cases.scenarios) {
       await fs.mkdir(sibling);
 
       const stub = path.join(base, "ffprobe");
-      await fs.writeFile(stub, stubSource(scenario.probes));
+      await fs.writeFile(stub, ffprobeStub(scenario.probes));
       await fs.chmod(stub, 0o755);
 
       const probe = await run(

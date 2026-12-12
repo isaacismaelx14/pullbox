@@ -1,0 +1,1499 @@
+{
+  "$comment": [
+    "Pins src/lib/playback.ts before it is ported to Rust.",
+    "",
+    "Three questions, in three shapes. A range is a header and a size and",
+    "needs nothing on disk. A plan needs a file and an ffprobe stub",
+    "carrying this scenario's answer for it, written into the stub so one",
+    "stub is one scenario. The direct path needs both, and reports the",
+    "status, the headers and the bytes that actually came out.",
+    "",
+    "What is not covered, and what the Rust will not carry either: the",
+    "re-encoding path. It is an HLS session, a running ffmpeg and a",
+    "playlist that grows while the encode does, all of which live in",
+    "hls.ts. The plan that sends a file down that path is pinned here;",
+    "what happens once it gets there is hls.ts's to pin when its turn",
+    "comes.",
+    "",
+    "Nor the content type that is neither video nor audio: every",
+    "container the direct path accepts has a type of its own, so the",
+    "octet-stream fallback cannot be reached through this entry point.",
+    "",
+    "The text answers carry no length of their own: the runtime works it out",
+    "when it sends them. Their content type comes from the same place, which",
+    "is why the Rust names it rather than defaulting to it — a port with no",
+    "framework underneath has to say what it is sending.",
+    "",
+    "One thing cannot be seen from outside at all: the guard that treats",
+    "ffprobe's \"N/A\" as nothing. Removing it changes no answer, because the",
+    "number it would then be read as is not a number either. It is a guard",
+    "against a spelling, not a behaviour, and no scenario can pin it.",
+    "",
+    "The refusal of a start that sits exactly at the end cannot be seen from",
+    "outside either, and for the same kind of reason: whatever end is worked",
+    "out from the header, it is at most the last byte, so it is already before",
+    "that start and the later check refuses the range anyway. The early one",
+    "saves the arithmetic, not the answer."
+  ],
+  "scenarios": [
+    {
+      "id": "noHeaderIsNoRange",
+      "name": "no header at all is no range",
+      "ask": "range",
+      "header": null,
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "aPlainSpan",
+      "name": "a start and an end are taken as they are",
+      "ask": "range",
+      "header": "bytes=0-99",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 99
+        }
+      }
+    },
+    {
+      "id": "anOpenEndedSpanRunsToTheLastByte",
+      "name": "a start with no end runs to the end",
+      "ask": "range",
+      "header": "bytes=500-",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 500,
+          "end": 999
+        }
+      }
+    },
+    {
+      "id": "aSuffixSpanCountsBack",
+      "name": "a suffix asks for the last so many bytes",
+      "ask": "range",
+      "header": "bytes=-100",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 900,
+          "end": 999
+        }
+      }
+    },
+    {
+      "id": "aSuffixLongerThanTheFileIsTheWholeFile",
+      "name": "a suffix longer than the file is the whole file",
+      "comment": [
+        "Counted back from the end and clamped at zero, rather than",
+        "refused: the client asked for more than there is and there is no",
+        "harm in giving it everything."
+      ],
+      "ask": "range",
+      "header": "bytes=-5000",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 999
+        }
+      }
+    },
+    {
+      "id": "aSuffixOfNothingIsUnsatisfiable",
+      "name": "a suffix of zero bytes cannot be served",
+      "ask": "range",
+      "header": "bytes=-0",
+      "size": 1000,
+      "expect": {
+        "range": "unsatisfiable"
+      }
+    },
+    {
+      "id": "aStartPastTheEndIsUnsatisfiable",
+      "name": "a start past the end cannot be served",
+      "ask": "range",
+      "header": "bytes=1000-",
+      "size": 1000,
+      "expect": {
+        "range": "unsatisfiable"
+      }
+    },
+    {
+      "id": "anEndPastTheEndIsClamped",
+      "name": "an end past the end is pulled back",
+      "ask": "range",
+      "header": "bytes=0-5000",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 999
+        }
+      }
+    },
+    {
+      "id": "anEndBeforeTheStartIsUnsatisfiable",
+      "name": "an end before the start cannot be served",
+      "ask": "range",
+      "header": "bytes=500-100",
+      "size": 1000,
+      "expect": {
+        "range": "unsatisfiable"
+      }
+    },
+    {
+      "id": "aSingleByte",
+      "name": "one byte is a range like any other",
+      "ask": "range",
+      "header": "bytes=0-0",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 0
+        }
+      }
+    },
+    {
+      "id": "anEmptyFileRefusesEveryRange",
+      "name": "an empty file has no byte to serve",
+      "ask": "range",
+      "header": "bytes=0-",
+      "size": 0,
+      "expect": {
+        "range": "unsatisfiable"
+      }
+    },
+    {
+      "id": "gibberishIsNoRange",
+      "name": "something that is not a range is treated as absent",
+      "ask": "range",
+      "header": "bytes=abc",
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "anotherUnitIsNoRange",
+      "name": "a unit other than bytes is treated as absent",
+      "ask": "range",
+      "header": "items=0-99",
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "bothEndsEmptyIsNoRange",
+      "name": "bytes= with nothing either side is absent",
+      "ask": "range",
+      "header": "bytes=-",
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "severalSpansAreNotHonoured",
+      "name": "more than one span is treated as absent",
+      "comment": [
+        "Which is what RFC 9110 asks of a server that will not honour a",
+        "multipart range: ignore the header rather than guess."
+      ],
+      "ask": "range",
+      "header": "bytes=0-99, 200-299",
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "surroundingSpaceIsTrimmed",
+      "name": "space around the header is ignored",
+      "ask": "range",
+      "header": "  bytes=0-9  ",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 9
+        }
+      }
+    },
+    {
+      "id": "theUnitIsReadCaseSensitively",
+      "name": "an upper-case unit is treated as absent",
+      "comment": [
+        "Pinned as it behaves, not as HTTP defines it: the unit is",
+        "case-insensitive on paper, and no browser sends it that way."
+      ],
+      "ask": "range",
+      "header": "BYTES=0-9",
+      "size": 1000,
+      "expect": {
+        "range": null
+      }
+    },
+    {
+      "id": "leadingZeroesAreJustDigits",
+      "name": "a padded number is still a number",
+      "ask": "range",
+      "header": "bytes=00-09",
+      "size": 1000,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": 9
+        }
+      }
+    },
+    {
+      "id": "h264InAnMp4GoesStraightOut",
+      "name": "h264 and aac in an mp4 are handed over",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "12.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 12.5,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "aMatroskaIsAlwaysReEncoded",
+      "name": "a matroska container is re-encoded whatever is inside",
+      "comment": [
+        "The webview cannot open the container at all, so what the",
+        "streams are does not come into it."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "12.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 12.5,
+          "videoBitrateKbps": 3000
+        }
+      }
+    },
+    {
+      "id": "vp9IsReEncodedEvenInAnMp4",
+      "name": "a codec the webview cannot decode is re-encoded",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 2160,
+              "duration": "30"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 30,
+          "videoBitrateKbps": 6000
+        }
+      }
+    },
+    {
+      "id": "anUnplayableSoundtrackReEncodesTheLot",
+      "name": "a soundtrack the webview cannot decode re-encodes the video with it",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 720,
+              "duration": "30"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "opus"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 30,
+          "videoBitrateKbps": 1800
+        }
+      }
+    },
+    {
+      "id": "noSoundtrackIsNoObstacle",
+      "name": "a video with no sound is handed over",
+      "files": {
+        "{{root}}/silent.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "silent.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "30"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/silent.mp4",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 30,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "hevcInAnMp4GoesStraightOut",
+      "name": "hevc is a codec the webview decodes",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "hevc",
+              "height": 1080,
+              "duration": "12.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 12.5,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "anMp3GoesStraightOut",
+      "name": "a plain audio container is handed over",
+      "files": {
+        "{{root}}/song.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "mp3"
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/song.mp3",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 200,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "anAlacSoundtrackIsPlayable",
+      "name": "an alac soundtrack does not force a re-encode",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "12.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "alac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 12.5,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "aCodecNameIsReadCaseInsensitively",
+      "name": "a codec named in capitals is the same codec",
+      "comment": [
+        "ffprobe writes them in lower case, and the spelling is not",
+        "ffprobe's promise to keep."
+      ],
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "H264",
+              "height": 1080,
+              "duration": "12.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "AAC"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 12.5,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "aFlacIsReEncoded",
+      "name": "an audio container the webview will not open is re-encoded",
+      "files": {
+        "{{root}}/song.flac": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "song.flac": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "flac"
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/song.flac",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 200,
+          "videoBitrateKbps": 1000
+        }
+      }
+    },
+    {
+      "id": "coverArtIsNotAVideoStream",
+      "name": "a song with artwork is still a song",
+      "comment": [
+        "Counting the artwork as video would send an ordinary song",
+        "down the re-encode path, so the better the artwork the",
+        "worse the playback."
+      ],
+      "files": {
+        "{{root}}/tagged.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "tagged.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "mp3"
+            },
+            {
+              "codec_type": "video",
+              "codec_name": "mjpeg",
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/tagged.mp3",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 200,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "artworkWrittenAsOnePointZeroIsStillArtwork",
+      "name": "a disposition written as 1.0 is the same 1",
+      "comment": [
+        "JSON holds 1 and 1.0 as the same number and JavaScript",
+        "compares them as one. A reader that asks for an integer",
+        "gets nothing from 1.0 and would re-encode the song."
+      ],
+      "files": {
+        "{{root}}/tagged.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "tagged.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "mp3"
+            },
+            {
+              "codec_type": "video",
+              "codec_name": "mjpeg",
+              "disposition": {
+                "attached_pic": 1.0
+              }
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/tagged.mp3",
+      "expect": {
+        "plan": {
+          "mode": "direct",
+          "duration": 200,
+          "videoBitrateKbps": null
+        }
+      }
+    },
+    {
+      "id": "anUnreadableFileIsHandedToFfmpegAnyway",
+      "name": "metadata that cannot be read is not a refusal",
+      "comment": [
+        "Unreadable metadata is not a reason to refuse: ffmpeg is",
+        "given the file and allowed to try."
+      ],
+      "files": {
+        "{{root}}/mystery.bin": {
+          "bytes": 4
+        }
+      },
+      "probes": {},
+      "ask": "plan",
+      "file": "{{root}}/mystery.bin",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": null,
+          "videoBitrateKbps": 6000
+        }
+      }
+    },
+    {
+      "id": "theContainerAnswersWhenTheStreamWillNot",
+      "name": "a stream with no duration falls back to the container",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080
+            }
+          ],
+          "format": {
+            "duration": "99.5"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 99.5,
+          "videoBitrateKbps": 3000
+        }
+      }
+    },
+    {
+      "id": "theStreamAnswersBeforeTheContainer",
+      "name": "the video stream's own duration is preferred",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "vp9",
+              "height": 1080,
+              "duration": "12"
+            }
+          ],
+          "format": {
+            "duration": "99.5"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mp4",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 12,
+          "videoBitrateKbps": 3000
+        }
+      }
+    },
+    {
+      "id": "theLadderAt2000",
+      "name": "a height of 2000 aims for 6000k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 2000,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 6000
+        }
+      }
+    },
+    {
+      "id": "theLadderAt1999",
+      "name": "a height of 1999 aims for 4500k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1999,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 4500
+        }
+      }
+    },
+    {
+      "id": "theLadderAt1400",
+      "name": "a height of 1400 aims for 4500k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1400,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 4500
+        }
+      }
+    },
+    {
+      "id": "theLadderAt1399",
+      "name": "a height of 1399 aims for 3000k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1399,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 3000
+        }
+      }
+    },
+    {
+      "id": "theLadderAt1000",
+      "name": "a height of 1000 aims for 3000k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1000,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 3000
+        }
+      }
+    },
+    {
+      "id": "theLadderAt999",
+      "name": "a height of 999 aims for 1800k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 999,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1800
+        }
+      }
+    },
+    {
+      "id": "theLadderAt700",
+      "name": "a height of 700 aims for 1800k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 700,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1800
+        }
+      }
+    },
+    {
+      "id": "theLadderAt699",
+      "name": "a height of 699 aims for 1000k",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 699,
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1000
+        }
+      }
+    },
+    {
+      "id": "aThinSourceIsNotInflated",
+      "name": "a source thinner than its rung keeps its own rate",
+      "comment": [
+        "A 480p clip gets nothing out of a 6000k ceiling, so the",
+        "target is the lower of what the height warrants and what",
+        "the source actually carries."
+      ],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10",
+              "bit_rate": "1200000"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1200
+        }
+      }
+    },
+    {
+      "id": "aVeryThinSourceStillGetsAFloor",
+      "name": "a very thin source is lifted to the floor",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10",
+              "bit_rate": "100000"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 400
+        }
+      }
+    },
+    {
+      "id": "theContainerRateAnswersForTheStream",
+      "name": "the container's rate is used when the stream has none",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            }
+          ],
+          "format": {
+            "bit_rate": "1200000"
+          }
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1200
+        }
+      }
+    },
+    {
+      "id": "noHeightAtAllTakesTheBottomRung",
+      "name": "a video with no height takes the bottom rung",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "duration": "10"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "plan",
+      "file": "{{root}}/clip.mkv",
+      "expect": {
+        "plan": {
+          "mode": "transcode",
+          "duration": 10,
+          "videoBitrateKbps": 1000
+        }
+      }
+    },
+    {
+      "id": "theWholeFile",
+      "name": "no range asks for the whole file",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mp4",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "video/mp4"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "aRangeIsServedAsPartialContent",
+      "name": "a range is answered with just those bytes",
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mp4",
+      "header": "bytes=5-9",
+      "expect": {
+        "status": 206,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "5",
+          "content-range": "bytes 5-9/20",
+          "content-type": "video/mp4"
+        },
+        "body": "xxxxx"
+      }
+    },
+    {
+      "id": "anImpossibleRangeSaysSo",
+      "name": "a range outside the file is refused with the length",
+      "comment": [
+        "The length goes out with the refusal so the player can",
+        "ask again for something that exists."
+      ],
+      "files": {
+        "{{root}}/clip.mp4": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mp4",
+      "header": "bytes=50-",
+      "expect": {
+        "status": 416,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-range": "bytes */20",
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "That range is outside the file."
+      }
+    },
+    {
+      "id": "aFileThatIsGoneSaysSo",
+      "name": "a file that is no longer there is reported as gone",
+      "comment": [
+        "Reachable because the stub answers by name rather than by",
+        "reading the file: the plan says it can be handed over,",
+        "and then there is nothing to hand over."
+      ],
+      "files": {},
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mp4",
+      "header": null,
+      "expect": {
+        "status": 410,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "That file is no longer on disk."
+      }
+    },
+    {
+      "id": "aQuicktimeContainerKeepsItsOwnType",
+      "name": "a .mov is served as quicktime",
+      "files": {
+        "{{root}}/clip.mov": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.mov": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mov",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "video/quicktime"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "anM4vIsServedAsMp4",
+      "name": "an .m4v is handed over as mp4",
+      "files": {
+        "{{root}}/clip.m4v": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "clip.m4v": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.m4v",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "video/mp4"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "anMp3IsServedAsMpegAudio",
+      "name": "an .mp3 is handed over as mpeg audio",
+      "files": {
+        "{{root}}/song.mp3": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "mp3"
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/song.mp3",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "audio/mpeg"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "anM4aIsServedAsMp4Audio",
+      "name": "an .m4a is handed over as mp4 audio",
+      "files": {
+        "{{root}}/song.m4a": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "song.m4a": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/song.m4a",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "audio/mp4"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "aWavIsServedAsWavAudio",
+      "name": "a .wav is handed over as wav audio",
+      "comment": [
+        "The container is what decides here, not the codec: the",
+        "audio path never looks at one."
+      ],
+      "files": {
+        "{{root}}/song.wav": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "song.wav": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "pcm_s16le"
+            }
+          ],
+          "format": {
+            "duration": "200"
+          }
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/song.wav",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "audio/wav"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  ]
+}
