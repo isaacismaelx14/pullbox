@@ -1,0 +1,986 @@
+{
+  "$comment": [
+    "Pins src/lib/tool-install.ts before it is ported to Rust.",
+    "",
+    "Nothing here is exported except installTools itself, so every",
+    "scenario goes through it: the checksum readers, the label a",
+    "download reports and the placement of a member are all observed",
+    "from the outside, which is also how the app uses them.",
+    "",
+    "Each side stands up its own local HTTP server from `routes` and",
+    "substitutes its address into the urls, because the port is whatever",
+    "the OS hands out. `hits` counts the requests, which is how a",
+    "scenario pins that the sibling checksum was read beside the url the",
+    "download resolved to rather than beside the one it asked for.",
+    "",
+    "`phases` collapses runs of the same phase: a download reports once",
+    "per chunk, and how many chunks an implementation reads is not",
+    "something either side should be pinned to. The first and last",
+    "reports are pinned exactly, in `totals`.",
+    "",
+    "Bytes and hashes come from blobs.json; regenerate it with",
+    "node tests/fixtures/install/make-fixtures.mjs"
+  ],
+  "scenarios": [
+    {
+      "id": "singleFileWithSiblingChecksum",
+      "name": "a bare binary, verified against the hash beside the resolved url",
+      "comment": [
+        "The whole happy path for a download that is the tool itself. The",
+        "alias publishes no .sha256 of its own, so this only passes if the",
+        "checksum was asked for beside the versioned url the download",
+        "actually ended at — which is what the recorded hits show."
+      ],
+      "routes": {
+        "/latest/yt-dlp": {
+          "redirect": "/v2026/yt-dlp"
+        },
+        "/v2026/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v2026/yt-dlp.sha256": {
+          "text": "{{sha256:ytdlp}}  yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/latest/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["yt-dlp"]
+        },
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1],
+          ["yt-dlp", "extract", 1, 1],
+          ["yt-dlp", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {
+          "yt-dlp": "{{sha256:ytdlp}}"
+        },
+        "modes": {
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/latest/yt-dlp": 1,
+          "/v2026/yt-dlp": 1,
+          "/v2026/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "siblingChecksumIsNotTheAlias",
+      "name": "the hash beside the alias is not consulted",
+      "comment": [
+        "The mirror image of the scenario above: here it is the alias that",
+        "publishes a valid .sha256 and the resolved url that publishes none.",
+        "A reader that appended .sha256 to the url it asked for would pass",
+        "this and ship a program verified against the wrong file."
+      ],
+      "routes": {
+        "/latest/yt-dlp": {
+          "redirect": "/v2026/yt-dlp"
+        },
+        "/v2026/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/latest/yt-dlp.sha256": {
+          "text": "{{sha256:ytdlp}}  yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/latest/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "could not read the checksum (404)",
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/latest/yt-dlp": 1,
+          "/v2026/yt-dlp": 1,
+          "/v2026/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "checksumFileIsNotAHash",
+      "name": "a checksum file that is not a sha256 is refused",
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "<html>404 not found</html>\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "the checksum file was not a sha256",
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "checksumHexIsLowered",
+      "name": "an upper-case hash matches a lower-case digest",
+      "comment": [
+        "Published either way, and sha256File answers in lower case."
+      ],
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "{{sha256Upper:ytdlp}} *yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["yt-dlp"]
+        },
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1],
+          ["yt-dlp", "extract", 1, 1],
+          ["yt-dlp", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {
+          "yt-dlp": "{{sha256:ytdlp}}"
+        },
+        "modes": {
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "checksumMismatchDiscards",
+      "name": "a file that does not match its hash is deleted, not installed",
+      "comment": [
+        "These are programs the app will run for the rest of its life. A",
+        "truncated transfer or a tampered mirror is not something to discover",
+        "later, and nothing is left behind for a resolver to find."
+      ],
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "0000000000000000000000000000000000000000000000000000000000000000  yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "yt-dlp did not match its published checksum and was discarded",
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "downloadFailureReportsTheStatus",
+      "name": "a refused download reports what the server said",
+      "routes": {
+        "/v1/yt-dlp": {
+          "status": 503
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "download failed (503)",
+        "phases": [["yt-dlp", "download", 1, 1]],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": 0,
+          "lastTotal": 2097152
+        },
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1
+        }
+      }
+    },
+    {
+      "id": "noContentLengthMeansNoTotal",
+      "name": "a chunked answer reports a total of zero",
+      "comment": [
+        "The progress line has to cope with a server that withholds the",
+        "length: the bytes keep counting up and the total stays at zero",
+        "rather than the bar jumping to a number that was never published."
+      ],
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp",
+          "chunked": true
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "{{sha256:ytdlp}}  yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["yt-dlp"]
+        },
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1],
+          ["yt-dlp", "extract", 1, 1],
+          ["yt-dlp", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": 0
+        },
+        "files": {
+          "yt-dlp": "{{sha256:ytdlp}}"
+        },
+        "modes": {
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1
+        }
+      }
+    },
+    {
+      "id": "archiveWithTwoMembers",
+      "name": "one archive yields two programs, named in the archive's own order",
+      "comment": [
+        "Also pins the label a two-member download reports, and that the",
+        "decoy is not mistaken for a program: doc/ffmpeg.html sits before",
+        "bin/ffmpeg in the archive, so a pattern matched loosely would",
+        "install the documentation as ffmpeg."
+      ],
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:pair}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1],
+          ["ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "sumsFileMatchesTheExactName",
+      "name": "a name that merely starts the same is not the entry",
+      "comment": [
+        "The reason the match is on equality. BtbN publishes -gpl.zip and",
+        "-gpl-shared.zip side by side, the shared one first, and a reader",
+        "that matched on a stem would verify against the wrong line — which",
+        "this scenario would then report as a checksum mismatch."
+      ],
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "0000000000000000000000000000000000000000000000000000000000000000  ffmpeg-gpl-shared.zip\n{{sha256:pair}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1],
+          ["ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "sumsFileStripsTheBinaryStar",
+      "name": "the star a sums file writes before a binary name is not part of it",
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:pair}} *ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1],
+          ["ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "sumsFileSkipsALineThatIsNotAHash",
+      "name": "a matching name with an unreadable hash is not the answer",
+      "comment": [
+        "The name and the hash are both tested, so a line naming the right",
+        "file with something that is not a sha256 is passed over rather than",
+        "returned — the real entry is further down."
+      ],
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "not-a-hash  ffmpeg-gpl.zip\n{{sha256:pair}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1],
+          ["ffmpeg and ffprobe", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "sumsFileWithoutTheEntry",
+      "name": "a sums file that never names the file says so",
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:pair}}  something-else.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "no checksum listed for ffmpeg-gpl.zip",
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "memberMissingFromTheArchive",
+      "name": "a program that is not inside the archive is named, and the other stays",
+      "comment": [
+        "The members are placed as they are found, so ffmpeg is already",
+        "installed when ffprobe turns out to be absent. Pinned as it",
+        "behaves: a partial install is what the next run has to cope with."
+      ],
+      "routes": {
+        "/ffmpeg-gpl.zip": {
+          "blob": "noProbe"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:noProbe}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "threw": "ffprobe was not inside the archive",
+        "phases": [
+          ["ffmpeg and ffprobe", "download", 1, 1],
+          ["ffmpeg and ffprobe", "verify", 1, 1],
+          ["ffmpeg and ffprobe", "extract", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:noProbe}}",
+          "lastTotal": "{{bytes:noProbe}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}"
+        },
+        "modes": {
+          "ffmpeg": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "twoDownloadsCountTheirSteps",
+      "name": "two downloads report step one of two, then two of two",
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "{{sha256:ytdlp}}  yt-dlp\n"
+        },
+        "/ffmpeg-gpl.zip": {
+          "blob": "pair"
+        },
+        "/sums.txt": {
+          "text": "{{sha256:pair}}  ffmpeg-gpl.zip\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        },
+        {
+          "url": "{{base}}/ffmpeg-gpl.zip",
+          "checksum": {
+            "kind": "sums",
+            "url": "{{base}}/sums.txt",
+            "entry": "ffmpeg-gpl.zip"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "ffmpeg",
+              "path": "bin/ffmpeg$"
+            },
+            {
+              "tool": "ffprobe",
+              "path": "bin/ffprobe$"
+            }
+          ]
+        }
+      ],
+      "ask": "installTools",
+      "expect": {
+        "ok": {
+          "installed": ["yt-dlp", "ffmpeg", "ffprobe"]
+        },
+        "phases": [
+          ["yt-dlp", "download", 1, 2],
+          ["yt-dlp", "verify", 1, 2],
+          ["yt-dlp", "extract", 1, 2],
+          ["yt-dlp", "done", 1, 2],
+          ["ffmpeg and ffprobe", "download", 2, 2],
+          ["ffmpeg and ffprobe", "verify", 2, 2],
+          ["ffmpeg and ffprobe", "extract", 2, 2],
+          ["ffmpeg and ffprobe", "done", 2, 2]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:pair}}",
+          "lastTotal": "{{bytes:pair}}"
+        },
+        "files": {
+          "ffmpeg": "{{sha256:ffmpegBin}}",
+          "ffprobe": "{{sha256:ffprobeBin}}",
+          "yt-dlp": "{{sha256:ytdlp}}"
+        },
+        "modes": {
+          "ffmpeg": "755",
+          "ffprobe": "755",
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1,
+          "/ffmpeg-gpl.zip": 1,
+          "/sums.txt": 1
+        }
+      }
+    },
+    {
+      "id": "nothingPublishedForThisPlatform",
+      "name": "a platform nothing is built for is said out loud",
+      "comment": [
+        "Windows on ARM is the live example. The staging directory is never",
+        "created, because this is refused before any of it starts."
+      ],
+      "routes": {},
+      "downloads": null,
+      "ask": "installTools",
+      "expect": {
+        "threw": "no builds are published for {{platformKey}}; install yt-dlp and ffmpeg yourself",
+        "phases": [],
+        "files": {},
+        "modes": {},
+        "staging": false,
+        "inProgress": false,
+        "hits": {}
+      }
+    },
+    {
+      "id": "oneInstallIsSharedBetweenCallers",
+      "name": "a second caller joins the run instead of starting its own",
+      "comment": [
+        "Two browser tabs must not each start a two-hundred-megabyte",
+        "download. Both callers get the same answer and the server is asked",
+        "for the file once, which is the only observable difference between",
+        "sharing the run and serialising two of them."
+      ],
+      "routes": {
+        "/v1/yt-dlp": {
+          "blob": "ytdlp"
+        },
+        "/v1/yt-dlp.sha256": {
+          "text": "{{sha256:ytdlp}}  yt-dlp\n"
+        }
+      },
+      "downloads": [
+        {
+          "url": "{{base}}/v1/yt-dlp",
+          "checksum": {
+            "kind": "sibling"
+          },
+          "approxMb": 2,
+          "members": [
+            {
+              "tool": "yt-dlp",
+              "path": null
+            }
+          ]
+        }
+      ],
+      "ask": "installTwice",
+      "expect": {
+        "ok": [
+          {
+            "ok": {
+              "installed": ["yt-dlp"]
+            }
+          },
+          {
+            "ok": {
+              "installed": ["yt-dlp"]
+            }
+          }
+        ],
+        "phases": [
+          ["yt-dlp", "download", 1, 1],
+          ["yt-dlp", "verify", 1, 1],
+          ["yt-dlp", "extract", 1, 1],
+          ["yt-dlp", "done", 1, 1]
+        ],
+        "totals": {
+          "first": 2097152,
+          "lastReceived": "{{bytes:ytdlp}}",
+          "lastTotal": "{{bytes:ytdlp}}"
+        },
+        "files": {
+          "yt-dlp": "{{sha256:ytdlp}}"
+        },
+        "modes": {
+          "yt-dlp": "755"
+        },
+        "staging": false,
+        "inProgress": false,
+        "hits": {
+          "/v1/yt-dlp": 1,
+          "/v1/yt-dlp.sha256": 1
+        }
+      }
+    }
+  ]
+}
