@@ -8,11 +8,16 @@
 //! piece of real logic down here — the BitTorrent engine in [`torrent`].
 
 pub mod compress_presets;
+pub mod deezer;
 pub mod gallery;
 pub mod hls;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;
+pub mod music;
+pub mod music_metadata;
+pub mod musicbrainz;
+pub mod net;
 pub mod organize;
 pub mod paths;
 pub mod playback;
