@@ -1,0 +1,1691 @@
+{
+  "$comment": [
+    "Pins src/lib/organize.ts before it is ported to Rust.",
+    "",
+    "Three things are faked, and only these three. ffprobe is a shell stub",
+    "carrying the scenario's answers inline, one per file name, so a file",
+    "can read as audio, as a still, or as nothing readable without being",
+    "real media. The job registry is seeded by writing the index the app",
+    "already keeps, which is how it comes back after a restart. And the",
+    "output root is a temporary directory, with a sibling outside it, both",
+    "put back as {{root}} and {{outside}} in every answer.",
+    "",
+    "The Rust is handed the root, the ffprobe path, the finished jobs and",
+    "the recorder as arguments, because `jobs` is not ported yet and this",
+    "module only ever needed four things from it.",
+    "",
+    "What is not covered: the copy-and-delete path for a move across",
+    "filesystems. Reaching it needs a second filesystem, which no fixture",
+    "here can stand up, so both languages carry that branch unpinned.",
+    "",
+    "And the exclusive create that claims a name before the rename. It is",
+    "there to close the gap between finding a free name and taking it, which",
+    "is a gap only another process can walk into: removing it changes nothing",
+    "in a run where one caller moves one file at a time, as a break round",
+    "confirmed. Both languages carry that one unpinned too."
+  ],
+  "scenarios": [
+    {
+      "id": "audioOnlyIsMusic",
+      "name": "an audio stream with no pictures is music",
+      "comment": [
+        "A duration of 200.5 rounds to 201, because a half rounds up and",
+        "not away from zero. 3:21, not 3:20."
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "200.5"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/song.mp3",
+      "expect": {
+        "classification": {
+          "kind": "music",
+          "evidence": "Audio only · aac · 3:21",
+          "durationSeconds": 200.5
+        }
+      }
+    },
+    {
+      "id": "coverArtDoesNotMakeItAVideo",
+      "name": "a tagged audio file is still music",
+      "comment": [
+        "Cover art rides along as a one-frame video stream, so a tagged",
+        "MP3 looks exactly like a video until the attachment is set aside."
+      ],
+      "files": {
+        "{{root}}/j1/tagged.mp3": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "tagged.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            },
+            {
+              "codec_type": "video",
+              "codec_name": "mjpeg",
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "format": {
+            "duration": "180"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/tagged.mp3",
+      "expect": {
+        "classification": {
+          "kind": "music",
+          "evidence": "Audio only · aac · 3:00",
+          "durationSeconds": 180
+        }
+      }
+    },
+    {
+      "id": "anAttachedPicOfZeroIsARealVideo",
+      "name": "a video stream not marked as art counts",
+      "files": {
+        "{{root}}/j1/clip.mp4": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            },
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 640,
+              "height": 480,
+              "disposition": {
+                "attached_pic": 0
+              }
+            }
+          ],
+          "format": {
+            "duration": "180"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/clip.mp4",
+      "expect": {
+        "classification": {
+          "kind": "video",
+          "evidence": "Video · h264 · 640×480 · 3:00",
+          "durationSeconds": 180
+        }
+      }
+    },
+    {
+      "id": "aLongVideoIsAMovie",
+      "name": "thirty-five minutes is a movie",
+      "files": {
+        "{{root}}/j1/film.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "film.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 1920,
+              "height": 1080
+            }
+          ],
+          "format": {
+            "duration": "2100"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/film.mkv",
+      "expect": {
+        "classification": {
+          "kind": "movie",
+          "evidence": "Feature length · h264 · 1920×1080 · 35:00",
+          "durationSeconds": 2100
+        }
+      }
+    },
+    {
+      "id": "atenthOfASecondShortIsAVideo",
+      "name": "a tenth under the line is still a clip",
+      "comment": [
+        "The line is read from the raw number and the label is rounded,",
+        "so this one reads as thirty-five minutes and is not a movie."
+      ],
+      "files": {
+        "{{root}}/j1/almost.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "almost.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 1920,
+              "height": 1080
+            }
+          ],
+          "format": {
+            "duration": "2099.9"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/almost.mkv",
+      "expect": {
+        "classification": {
+          "kind": "video",
+          "evidence": "Video · h264 · 1920×1080 · 35:00",
+          "durationSeconds": 2099.9
+        }
+      }
+    },
+    {
+      "id": "aStillByItsContainer",
+      "name": "image2 says still, whatever the codec says",
+      "files": {
+        "{{root}}/j1/frame.png": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "frame.png": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 100,
+              "height": 100
+            }
+          ],
+          "format": {
+            "duration": "10",
+            "format_name": "image2"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/frame.png",
+      "expect": {
+        "classification": {
+          "kind": "image",
+          "evidence": "Still image · h264 · 100×100",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aStillByAPipeContainer",
+      "name": "a _pipe container says still too",
+      "files": {
+        "{{root}}/j1/piped.png": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "piped.png": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 100,
+              "height": 100
+            }
+          ],
+          "format": {
+            "duration": "10",
+            "format_name": "png_pipe"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/piped.png",
+      "expect": {
+        "classification": {
+          "kind": "image",
+          "evidence": "Still image · h264 · 100×100",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aStillByItsCodec",
+      "name": "a one-frame codec says still",
+      "files": {
+        "{{root}}/j1/shot.webm": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "shot.webm": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "png",
+              "width": 50,
+              "height": 50
+            }
+          ],
+          "format": {
+            "duration": "10",
+            "format_name": "matroska,webm"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/shot.webm",
+      "expect": {
+        "classification": {
+          "kind": "image",
+          "evidence": "Still image · png · 50×50",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aStillByOneFrame",
+      "name": "no duration and one frame is a still",
+      "files": {
+        "{{root}}/j1/one.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "one.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 20,
+              "height": 20,
+              "nb_frames": "1"
+            }
+          ],
+          "format": {
+            "format_name": "matroska,webm"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/one.mkv",
+      "expect": {
+        "classification": {
+          "kind": "image",
+          "evidence": "Still image · h264 · 20×20",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aStillByNoFrameCountAtAll",
+      "name": "no duration and no frame count is a still",
+      "files": {
+        "{{root}}/j1/none.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "none.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 20,
+              "height": 20
+            }
+          ],
+          "format": {
+            "format_name": "matroska,webm"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/none.mkv",
+      "expect": {
+        "classification": {
+          "kind": "image",
+          "evidence": "Still image · h264 · 20×20",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "manyFramesWithoutADurationIsAVideo",
+      "name": "frames without a duration still move",
+      "files": {
+        "{{root}}/j1/many.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "many.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 320,
+              "height": 240,
+              "nb_frames": "50"
+            }
+          ],
+          "format": {
+            "format_name": "matroska,webm"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/many.mkv",
+      "expect": {
+        "classification": {
+          "kind": "video",
+          "evidence": "Video · h264 · 320×240",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "theLongestStreamStandsInForTheDuration",
+      "name": "the longest stream answers for the file",
+      "comment": [
+        "No duration on the container, so the streams answer: the longest",
+        "of them, not the first, and N/A is not a number. The codec is",
+        "still the first audio stream's."
+      ],
+      "files": {
+        "{{root}}/j1/album.m4a": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "album.m4a": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "mp3",
+              "duration": "30"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac",
+              "duration": "41.5"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac",
+              "duration": "N/A"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/album.m4a",
+      "expect": {
+        "classification": {
+          "kind": "music",
+          "evidence": "Audio only · mp3 · 0:42",
+          "durationSeconds": 41.5
+        }
+      }
+    },
+    {
+      "id": "aDimensionOfZeroIsLeftOut",
+      "name": "a zero width is no width at all",
+      "files": {
+        "{{root}}/j1/odd.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "odd.mkv": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 0,
+              "height": 1080
+            }
+          ],
+          "format": {
+            "duration": "100",
+            "format_name": "matroska,webm"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/odd.mkv",
+      "expect": {
+        "classification": {
+          "kind": "video",
+          "evidence": "Video · h264 · 1:40",
+          "durationSeconds": 100
+        }
+      }
+    },
+    {
+      "id": "anUnnamedCodecIsCalledWhatItIs",
+      "name": "a stream with no codec name says audio",
+      "files": {
+        "{{root}}/j1/plain.m4a": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "plain.m4a": {
+          "streams": [
+            {
+              "codec_type": "audio"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/plain.m4a",
+      "expect": {
+        "classification": {
+          "kind": "music",
+          "evidence": "Audio only · audio · 0:10",
+          "durationSeconds": 10
+        }
+      }
+    },
+    {
+      "id": "neitherAudioNorVideoFallsBackToTheName",
+      "name": "subtitles alone are not media",
+      "files": {
+        "{{root}}/j1/subs.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "subs.mkv": {
+          "streams": [
+            {
+              "codec_type": "subtitle",
+              "codec_name": "srt"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/subs.mkv",
+      "expect": {
+        "classification": {
+          "kind": "other",
+          "evidence": "Not readable as media · .mkv",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "noStreamsFallsBackToTheName",
+      "name": "an empty stream list is not media either",
+      "files": {
+        "{{root}}/j1/empty.mkv": {
+          "bytes": 4
+        }
+      },
+      "probes": {
+        "empty.mkv": {
+          "streams": [],
+          "format": {}
+        }
+      },
+      "ask": "classify",
+      "file": "{{root}}/j1/empty.mkv",
+      "expect": {
+        "classification": {
+          "kind": "other",
+          "evidence": "Not readable as media · .mkv",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aRefusedFileFallsBackToTheExtension",
+      "name": "an archive is known by its name",
+      "comment": [
+        "ffprobe refuses it, so the name is all that is left. The",
+        "extension is lowered before it is looked up."
+      ],
+      "files": {
+        "{{root}}/j1/bundle.ZIP": {
+          "bytes": 4
+        }
+      },
+      "probes": {},
+      "ask": "classify",
+      "file": "{{root}}/j1/bundle.ZIP",
+      "expect": {
+        "classification": {
+          "kind": "archive",
+          "evidence": "Archive · .zip",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "aRefusedFileWithNoExtensionSaysSo",
+      "name": "a file with no extension says so",
+      "files": {
+        "{{root}}/j1/README": {
+          "bytes": 4
+        }
+      },
+      "probes": {},
+      "ask": "classify",
+      "file": "{{root}}/j1/README",
+      "expect": {
+        "classification": {
+          "kind": "other",
+          "evidence": "Not readable as media · no extension",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "id": "newestFirstAndFinishedOnly",
+      "name": "the plan lists finished jobs with files, newest first",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Old",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/old.mp3",
+          "fileSize": 10
+        },
+        {
+          "id": "j2",
+          "title": "New",
+          "status": "done",
+          "createdAt": 3,
+          "filePath": "{{root}}/j2/new.mp3",
+          "fileSize": 20
+        },
+        {
+          "id": "j3",
+          "title": "Failed",
+          "status": "error",
+          "createdAt": 2,
+          "filePath": "{{root}}/j3/bad.mp3",
+          "fileSize": 30
+        },
+        {
+          "id": "j4",
+          "title": "No file",
+          "status": "done",
+          "createdAt": 4,
+          "fileSize": 40
+        }
+      ],
+      "files": {
+        "{{root}}/j1/old.mp3": {
+          "bytes": 1
+        },
+        "{{root}}/j2/new.mp3": {
+          "bytes": 1
+        },
+        "{{root}}/j3/bad.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "old.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        },
+        "new.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j2",
+            "title": "New",
+            "fileSize": 20,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j2/new.mp3",
+            "to": "Organized/Music/new.mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          },
+          {
+            "id": "j1",
+            "title": "Old",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j1/old.mp3",
+            "to": "Organized/Music/old.mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "anOverrideWinsAndIsFlagged",
+      "name": "an override decides the folder and says so",
+      "comment": [
+        "The evidence is what the file said, not what the user chose: it",
+        "is there to explain the proposal the override is overriding."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "overrides": {
+        "j1": "movie"
+      },
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "fileSize": 10,
+            "kind": "movie",
+            "overridden": true,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j1/song.mp3",
+            "to": "Organized/Movies/song.mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "anOverrideThatAgreesIsNotFlagged",
+      "name": "choosing what was already chosen is not an override",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "overrides": {
+        "j1": "music"
+      },
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j1/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "aSettledFileKeepsItsOwnName",
+      "name": "a file already in its folder is left spelled as it is",
+      "comment": [
+        "Asking for a free name here would answer 'song (2).mp3' and read",
+        "as a pointless rename in the preview."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/Organized/Music/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/Organized/Music/song.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "Organized/Music/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "settled": true,
+            "filed": true,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "twoOfOneNameTakeDifferentSlots",
+      "name": "two files called the same thing do not plan for one slot",
+      "comment": [
+        "The second entry has to see what the first one took, which is",
+        "why the plan is built one job at a time."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "First",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/track.mp3",
+          "fileSize": 10
+        },
+        {
+          "id": "j2",
+          "title": "Second",
+          "status": "done",
+          "createdAt": 2,
+          "filePath": "{{root}}/j2/track.mp3",
+          "fileSize": 20
+        }
+      ],
+      "files": {
+        "{{root}}/j1/track.mp3": {
+          "bytes": 1
+        },
+        "{{root}}/j2/track.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "track.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j2",
+            "title": "Second",
+            "fileSize": 20,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j2/track.mp3",
+            "to": "Organized/Music/track.mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          },
+          {
+            "id": "j1",
+            "title": "First",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j1/track.mp3",
+            "to": "Organized/Music/track (2).mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "aNameAlreadyOnDiskIsStoodAside",
+      "name": "a name already taken on disk is not planned for",
+      "comment": [
+        "The file sitting in Organized/Music belongs to no job, and the",
+        "plan still has to step around it.",
+        "",
+        "It also stands for something organize.ts leans on: the registry",
+        "adopts a stray top-level folder as a job of its own, and would",
+        "turn a bare Music/ into one bogus job whose delete would take",
+        "the whole category. Organized/ holds only directories, which",
+        "that scan skips, so no extra entry appears here."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/track.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/track.mp3": {
+          "bytes": 1
+        },
+        "{{root}}/Organized/Music/track.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "track.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "j1/track.mp3",
+            "to": "Organized/Music/track (2).mp3",
+            "settled": false,
+            "filed": false,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFileOutsideTheRootIsBlocked",
+      "name": "a file outside the output folder stays put",
+      "comment": [
+        "The only answer that carries an absolute path, because there is",
+        "no relative way to say where it is."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Stray",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{outside}}/stray.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{outside}}/stray.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "stray.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Stray",
+            "fileSize": 10,
+            "kind": "other",
+            "overridden": false,
+            "evidence": "Outside the output folder",
+            "from": "{{outside}}/stray.mp3",
+            "to": "",
+            "settled": false,
+            "filed": false,
+            "blocked": "This file sits outside the output folder, so it stays put."
+          }
+        ]
+      }
+    },
+    {
+      "id": "aPathThatClimbsOutIsBlocked",
+      "name": "a path that climbs out of the root is caught",
+      "comment": [
+        "The containment check resolves the path before comparing it, so",
+        "the dot-dots are gone by the time the prefix is tested. The",
+        "answer quotes the path as it was stored, not as it resolved.",
+        "",
+        "The j1 folder holds a file of its own for a reason that cost a run to",
+        "find: stat resolves every component, so a stored path climbing through a",
+        "folder that does not exist fails before the containment check is ever",
+        "reached, and the registry drops the job as missing instead."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Climber",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/../../outside/stray.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/kept.mp3": {
+          "bytes": 1
+        },
+        "{{outside}}/stray.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "stray.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Climber",
+            "fileSize": 10,
+            "kind": "other",
+            "overridden": false,
+            "evidence": "Outside the output folder",
+            "from": "{{root}}/j1/../../outside/stray.mp3",
+            "to": "",
+            "settled": false,
+            "filed": false,
+            "blocked": "This file sits outside the output folder, so it stays put."
+          }
+        ]
+      }
+    },
+    {
+      "id": "aMissingFileIsBlocked",
+      "name": "a file that is gone is reported, not planned",
+      "comment": [
+        "Deleted after the registry loaded, which is the only way to get",
+        "here: a finished job whose file is already gone never makes it",
+        "into the registry."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Gone",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 1
+        }
+      },
+      "deleteAfterLoad": ["{{root}}/j1/song.mp3"],
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Gone",
+            "fileSize": 10,
+            "kind": "other",
+            "overridden": false,
+            "evidence": "Missing",
+            "from": "j1/song.mp3",
+            "to": "",
+            "settled": false,
+            "filed": false,
+            "blocked": "This file is not on disk any more."
+          }
+        ]
+      }
+    },
+    {
+      "id": "anAlreadyFiledFileIsMarked",
+      "name": "a file filed under the wrong category is marked as filed",
+      "comment": [
+        "Filed but not settled: the user put it under Movies and a fresh",
+        "read says music, so the preview offers the move and leaves it",
+        "unpicked."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/Organized/Movies/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/Organized/Movies/song.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "song.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "fileSize": 10,
+            "kind": "music",
+            "overridden": false,
+            "evidence": "Audio only · aac · 0:10",
+            "from": "Organized/Movies/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "settled": false,
+            "filed": true,
+            "blocked": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "aMoveIsRecorded",
+      "name": "a moved file is recorded where it landed",
+      "comment": [
+        "The index holds the absolute path the history, the player and",
+        "Show in Finder all read, so the move and the record have to",
+        "agree. Nothing is classified here: the caller names the folder."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "from": "j1/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "ok": true,
+            "error": null
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/Organized/Music/song.mp3"
+        },
+        "layout": ["Organized/Music/song.mp3"]
+      }
+    },
+    {
+      "id": "aSettledFileIsLeftAlone",
+      "name": "a file already in place is reported, not moved",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/Organized/Music/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/Organized/Music/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "from": "Organized/Music/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "ok": true,
+            "error": null
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/Organized/Music/song.mp3"
+        },
+        "layout": ["Organized/Music/song.mp3"]
+      }
+    },
+    {
+      "id": "theSameIdIsAskedOnce",
+      "name": "asking twice for one file moves it once",
+      "comment": [
+        "The first request wins and the second is dropped, rather than",
+        "the file being moved twice and landing under Movies."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        },
+        {
+          "id": "j1",
+          "kind": "movie"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "from": "j1/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "ok": true,
+            "error": null
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/Organized/Music/song.mp3"
+        },
+        "layout": ["Organized/Music/song.mp3"]
+      }
+    },
+    {
+      "id": "aMoveNeverReplaces",
+      "name": "a move never lands on a file that is already there",
+      "comment": [
+        "The name is claimed with an exclusive create before the rename,",
+        "so there is no gap between finding a free name and taking it."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        },
+        "{{root}}/Organized/Music/song.mp3": {
+          "bytes": 3
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "from": "j1/song.mp3",
+            "to": "Organized/Music/song (2).mp3",
+            "ok": true,
+            "error": null
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/Organized/Music/song (2).mp3"
+        },
+        "layout": ["Organized/Music/song (2).mp3", "Organized/Music/song.mp3"]
+      }
+    },
+    {
+      "id": "anIndexThatCannotBeWrittenPutsTheFileBack",
+      "name": "a file whose record cannot be written goes back where it came from",
+      "comment": [
+        "A file moved without the record rewritten is a file the app can",
+        "no longer find, so an unwritable index undoes the move rather",
+        "than leaving the two disagreeing.",
+        "",
+        "The TypeScript gets there by making the index file a directory,",
+        "which the rename that publishes it refuses. The Rust is handed",
+        "the recorder, so its harness just says no."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "breakTheIndex": true,
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Song",
+            "from": "j1/song.mp3",
+            "to": "Organized/Music/song.mp3",
+            "ok": false,
+            "error": "Could not update the download history, so the file was put back."
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/j1/song.mp3"
+        },
+        "layout": ["j1/song.mp3"]
+      }
+    },
+    {
+      "id": "anUnknownIdIsRefused",
+      "name": "an id nothing knows about is refused by name",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Song",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "nope",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "nope",
+            "title": "Unknown",
+            "from": "",
+            "to": "",
+            "ok": false,
+            "error": "That download has no finished file."
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/j1/song.mp3"
+        },
+        "layout": ["j1/song.mp3"]
+      }
+    },
+    {
+      "id": "aFileOutsideTheRootIsRefused",
+      "name": "a file outside the output folder is not moved",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Stray",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{outside}}/stray.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{outside}}/stray.mp3": {
+          "bytes": 10
+        }
+      },
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Stray",
+            "from": "{{outside}}/stray.mp3",
+            "to": "",
+            "ok": false,
+            "error": "That file sits outside the output folder."
+          }
+        ],
+        "stored": {
+          "j1": "{{outside}}/stray.mp3"
+        },
+        "layout": []
+      }
+    },
+    {
+      "id": "aMissingFileIsRefused",
+      "name": "a file that is gone is refused without a move",
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Gone",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{root}}/j1/song.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{root}}/j1/song.mp3": {
+          "bytes": 10
+        }
+      },
+      "deleteAfterLoad": ["{{root}}/j1/song.mp3"],
+      "probes": {},
+      "ask": "apply",
+      "apply": [
+        {
+          "id": "j1",
+          "kind": "music"
+        }
+      ],
+      "expect": {
+        "results": [
+          {
+            "id": "j1",
+            "title": "Gone",
+            "from": "j1/song.mp3",
+            "to": "",
+            "ok": false,
+            "error": "That file is not on disk any more."
+          }
+        ],
+        "stored": {
+          "j1": "{{root}}/j1/song.mp3"
+        },
+        "layout": []
+      }
+    },
+    {
+      "id": "aSiblingNamedLikeTheRootIsBlocked",
+      "name": "a folder whose name merely starts with the root's is outside it",
+      "comment": [
+        "The containment check compares against the root plus a separator,",
+        "and this is the scenario that needs it to: root-evil starts with",
+        "root, so a bare prefix test would call this file organizable and",
+        "move it. Added after a break round found that dropping the separator",
+        "changed nothing anywhere else in this file."
+      ],
+      "jobs": [
+        {
+          "id": "j1",
+          "title": "Sneak",
+          "status": "done",
+          "createdAt": 1,
+          "filePath": "{{sibling}}/sneak.mp3",
+          "fileSize": 10
+        }
+      ],
+      "files": {
+        "{{sibling}}/sneak.mp3": {
+          "bytes": 1
+        }
+      },
+      "probes": {
+        "sneak.mp3": {
+          "streams": [
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {
+            "duration": "10"
+          }
+        }
+      },
+      "ask": "plan",
+      "expect": {
+        "plan": [
+          {
+            "id": "j1",
+            "title": "Sneak",
+            "fileSize": 10,
+            "kind": "other",
+            "overridden": false,
+            "evidence": "Outside the output folder",
+            "from": "{{sibling}}/sneak.mp3",
+            "to": "",
+            "settled": false,
+            "filed": false,
+            "blocked": "This file sits outside the output folder, so it stays put."
+          }
+        ]
+      }
+    }
+  ]
+}
