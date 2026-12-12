@@ -12,6 +12,7 @@ pub mod compress_presets;
 pub mod deezer;
 pub mod gallery;
 pub mod hls;
+pub mod jobs;
 pub mod js;
 pub mod lookup_cache;
 pub mod lyrics;

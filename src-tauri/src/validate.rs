@@ -6,7 +6,7 @@
 //! reimplemented rather than approximated, because a golden that only nearly
 //! matches is a golden that will drift.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub const AUDIO_FORMATS: [&str; 3] = ["mp3", "wav", "source"];
@@ -16,7 +16,10 @@ const SUPPORTED_LIST: &str = "YouTube, Pinterest, Instagram, TikTok and X";
 /// Standard ladder, so an odd 1082px source still reads as 1080p.
 const RUNGS: [i64; 9] = [4320, 2160, 1440, 1080, 720, 480, 360, 240, 144];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+// Deserialize because the job index stores one and reads it back; the
+// TypeScript casts the stored row instead, which is why its own type needs no
+// counterpart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
     Youtube,
