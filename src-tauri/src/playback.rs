@@ -1,0 +1,445 @@
+//! Deciding how a downloaded file should be played, and answering for the one
+//! that can be played as it is.
+//!
+//! WebKit, which is the webview the desktop build runs in, cannot open a
+//! Matroska container at all and cannot decode VP9 or AV1 — exactly what this
+//! app writes above 1080p. So a file is either handed over untouched, when the
+//! webview can already play it, or re-encoded to H.264 on the way out.
+//!
+//! What is here is the deciding and the handing over. The re-encoding path is
+//! an HLS session, a running ffmpeg and a playlist that grows while the encode
+//! does; it arrives with `hls`, and until then a transcode plan is something
+//! this module describes rather than carries out.
+//!
+//! The answer to a direct request is described rather than sent: a status, the
+//! headers, and which bytes belong in the body. The transport is the caller's,
+//! and a module that decided and sent at once could not be asked what it would
+//! have decided.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::spawn::{self, Outcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaybackMode {
+    Direct,
+    Transcode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackPlan {
+    pub mode: PlaybackMode,
+    /// Seconds, or None when the container would not say.
+    pub duration: Option<f64>,
+    /// What the transcode will aim for, in kbit/s. None on the direct path.
+    pub video_bitrate_kbps: Option<i64>,
+}
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Containers WebKit opens. Read from the name, which is the honest answer.
+static DIRECT_VIDEO_CONTAINERS: LazyLock<HashSet<&str>> =
+    LazyLock::new(|| HashSet::from([".mp4", ".m4v", ".mov"]));
+static DIRECT_AUDIO_CONTAINERS: LazyLock<HashSet<&str>> =
+    LazyLock::new(|| HashSet::from([".mp3", ".m4a", ".wav"]));
+static DIRECT_VIDEO_CODECS: LazyLock<HashSet<&str>> =
+    LazyLock::new(|| HashSet::from(["h264", "hevc"]));
+static DIRECT_AUDIO_CODECS: LazyLock<HashSet<&str>> =
+    LazyLock::new(|| HashSet::from(["aac", "mp3", "alac"]));
+
+fn content_type_for(extension: &str) -> &'static str {
+    match extension {
+        ".mp4" | ".m4v" => "video/mp4",
+        ".mov" => "video/quicktime",
+        ".mp3" => "audio/mpeg",
+        ".m4a" => "audio/mp4",
+        ".wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Paths                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/// What Node's `path.resolve` gives: an absolute path with `.` and `..` folded
+/// away textually, and no question asked of the filesystem. A symlink is left
+/// pointing wherever it points.
+pub(crate) fn resolve(target: &Path) -> PathBuf {
+    let absolute = if target.is_absolute() {
+        target.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("/"))
+            .join(target)
+    };
+
+    let mut folded = PathBuf::new();
+    for part in absolute.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                folded.pop();
+            }
+            other => folded.push(other),
+        }
+    }
+    folded
+}
+
+/// Keeps the containment check in one place so no caller can drift from the
+/// download and compression `file` routes it was copied from.
+///
+/// The separator is part of the prefix on purpose. Without it a folder whose
+/// name merely begins with the root's — `Downloads-evil` beside `Downloads` —
+/// would read as being inside it.
+pub fn inside_root(file_path: &Path, root: &Path) -> Option<PathBuf> {
+    let resolved = resolve(file_path);
+    let mut prefix = resolve(root).into_os_string();
+    prefix.push(std::path::MAIN_SEPARATOR_STR);
+    resolved
+        .as_os_str()
+        .as_encoded_bytes()
+        .starts_with(prefix.as_os_str().as_encoded_bytes())
+        .then_some(resolved)
+}
+
+/* -------------------------------------------------------------------------- */
+/* Probing                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/// A cover embedded in an MP3 or M4A is carried as a video stream of one PNG or
+/// JPEG frame. Counting it as video makes an ordinary song look like a video in
+/// an audio container, which sends it down the transcode path — so the better
+/// the artwork, the worse the playback. ffmpeg marks these with attached_pic.
+///
+/// Read as a number, not as an integer: JSON holds 1 and 1.0 as the same
+/// number, and a reader that asks for an integer gets nothing from 1.0.
+fn is_attached_picture(stream: &Value) -> bool {
+    stream
+        .get("disposition")
+        .and_then(|disposition| disposition.get("attached_pic"))
+        .and_then(Value::as_f64)
+        == Some(1.0)
+}
+
+fn number_or_null(raw: Option<&Value>) -> Option<f64> {
+    match raw? {
+        Value::Number(number) => number.as_f64().filter(|value| value.is_finite()),
+        Value::String(text) => {
+            if text.is_empty() || text == "N/A" {
+                return None;
+            }
+            text.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())
+        }
+        _ => None,
+    }
+}
+
+fn string_or_null(raw: Option<&Value>) -> Option<String> {
+    raw?.as_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_lowercase)
+}
+
+/// Metadata only. ffprobe never writes, and the path goes after `--`.
+fn probe_json(ffprobe: &str, file_path: &Path) -> Option<String> {
+    let args = [
+        "-v".to_string(),
+        "error".to_string(),
+        "-print_format".to_string(),
+        "json".to_string(),
+        "-show_format".to_string(),
+        "-show_streams".to_string(),
+        "--".to_string(),
+        file_path.to_string_lossy().into_owned(),
+    ];
+    match spawn::run(ffprobe, &args, PROBE_TIMEOUT) {
+        Outcome::Done {
+            ok: true, stdout, ..
+        } => Some(stdout),
+        _ => None,
+    }
+}
+
+fn extension_of(file_path: &Path) -> String {
+    file_path
+        .extension()
+        .map(|ext| format!(".{}", ext.to_string_lossy()).to_lowercase())
+        .unwrap_or_default()
+}
+
+/// A 480p clip gets nothing out of a 6000k ceiling, so the target is the lower
+/// of what the height warrants and what the source actually carries.
+fn target_bitrate_kbps(height: f64, source_bitrate: f64) -> i64 {
+    let by_height = if height >= 2000.0 {
+        6000
+    } else if height >= 1400.0 {
+        4500
+    } else if height >= 1000.0 {
+        3000
+    } else if height >= 700.0 {
+        1800
+    } else {
+        1000
+    };
+
+    if source_bitrate > 0.0 {
+        let source_kbps = (source_bitrate / 1000.0).round() as i64;
+        return by_height.min(source_kbps).max(400);
+    }
+    by_height
+}
+
+pub fn plan_playback(ffprobe: &str, file_path: &Path) -> PlaybackPlan {
+    let extension = extension_of(file_path);
+
+    let Some(data) =
+        probe_json(ffprobe, file_path).and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    else {
+        // Unreadable metadata is not a reason to refuse: let ffmpeg try.
+        return PlaybackPlan {
+            mode: PlaybackMode::Transcode,
+            duration: None,
+            video_bitrate_kbps: Some(6000),
+        };
+    };
+
+    let empty = Vec::new();
+    let streams = data
+        .get("streams")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
+    let format = data.get("format");
+
+    let video = streams.iter().find(|stream| {
+        stream.get("codec_type").and_then(Value::as_str) == Some("video")
+            && !is_attached_picture(stream)
+    });
+    let audio = streams
+        .iter()
+        .find(|stream| stream.get("codec_type").and_then(Value::as_str) == Some("audio"));
+
+    let duration = number_or_null(video.and_then(|stream| stream.get("duration")))
+        .or_else(|| number_or_null(format.and_then(|format| format.get("duration"))));
+
+    let video_codec = string_or_null(video.and_then(|stream| stream.get("codec_name")));
+    let audio_codec = string_or_null(audio.and_then(|stream| stream.get("codec_name")));
+    let audio_playable = audio_codec
+        .as_deref()
+        .is_none_or(|codec| DIRECT_AUDIO_CODECS.contains(codec));
+
+    // Audio-only files need no help at all when the container is a plain one.
+    let Some(video) = video else {
+        let direct = DIRECT_AUDIO_CONTAINERS.contains(extension.as_str());
+        return PlaybackPlan {
+            mode: if direct {
+                PlaybackMode::Direct
+            } else {
+                PlaybackMode::Transcode
+            },
+            duration,
+            video_bitrate_kbps: if direct { None } else { Some(1000) },
+        };
+    };
+
+    if DIRECT_VIDEO_CONTAINERS.contains(extension.as_str())
+        && video_codec
+            .as_deref()
+            .is_some_and(|codec| DIRECT_VIDEO_CODECS.contains(codec))
+        && audio_playable
+    {
+        return PlaybackPlan {
+            mode: PlaybackMode::Direct,
+            duration,
+            video_bitrate_kbps: None,
+        };
+    }
+
+    let height = number_or_null(video.get("height")).unwrap_or(0.0);
+    let source_bitrate = number_or_null(video.get("bit_rate"))
+        .or_else(|| number_or_null(format.and_then(|format| format.get("bit_rate"))))
+        .unwrap_or(0.0);
+
+    PlaybackPlan {
+        mode: PlaybackMode::Transcode,
+        duration,
+        video_bitrate_kbps: Some(target_bitrate_kbps(height, source_bitrate)),
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Direct path                                                                */
+/* -------------------------------------------------------------------------- */
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ByteRange {
+    /// No range was asked for, or one was asked for in a way this server will
+    /// not honour — which RFC 9110 asks be treated as absent.
+    Absent,
+    Unsatisfiable,
+    Span {
+        start: i64,
+        end: i64,
+    },
+}
+
+/// Signed on purpose. The suffix form counts back from the end, and an empty
+/// file answers a suffix with a span ending one byte before its start. That is
+/// what the TypeScript works out, it is what the caller then reports, and a
+/// port that quietly refused it instead would be a different server.
+static BYTES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^bytes=(\d*)-(\d*)$").expect("BYTES is a valid pattern"));
+
+/// `bytes=start-end`, `bytes=start-` and the suffix form `bytes=-last` are the
+/// three a `<video>` element actually sends. Anything else is treated as
+/// absent, which is what RFC 9110 asks of a server that will not honour it.
+pub fn parse_byte_range(header: Option<&str>, size: i64) -> ByteRange {
+    let Some(header) = header.filter(|header| !header.is_empty()) else {
+        return ByteRange::Absent;
+    };
+
+    let Some(found) = BYTES.captures(header.trim()) else {
+        return ByteRange::Absent;
+    };
+
+    let raw_start = found.get(1).map_or("", |group| group.as_str());
+    let raw_end = found.get(2).map_or("", |group| group.as_str());
+    if raw_start.is_empty() && raw_end.is_empty() {
+        return ByteRange::Absent;
+    }
+
+    // Anything that parsed as digits but does not fit is treated as absent
+    // rather than guessed at; JavaScript would carry it as an inexact float.
+    if raw_start.is_empty() {
+        let Ok(length) = raw_end.parse::<i64>() else {
+            return ByteRange::Absent;
+        };
+        if length <= 0 {
+            return ByteRange::Unsatisfiable;
+        }
+        return ByteRange::Span {
+            start: (size - length).max(0),
+            end: size - 1,
+        };
+    }
+
+    let Ok(start) = raw_start.parse::<i64>() else {
+        return ByteRange::Absent;
+    };
+    if start >= size {
+        return ByteRange::Unsatisfiable;
+    }
+
+    let end = if raw_end.is_empty() {
+        size - 1
+    } else {
+        match raw_end.parse::<i64>() {
+            Ok(asked) => asked.min(size - 1),
+            Err(_) => size - 1,
+        }
+    };
+    if end < start {
+        return ByteRange::Unsatisfiable;
+    }
+
+    ByteRange::Span { start, end }
+}
+
+/// Which bytes of the file belong in the body.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DirectBody {
+    Whole,
+    Slice {
+        start: i64,
+        end: i64,
+    },
+    /// Plain text, for an answer that carries no media.
+    Message(String),
+}
+
+/// A described response: the caller owns the transport.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectAnswer {
+    pub status: u16,
+    /// Lower-cased names, in the order a reader would want them.
+    pub headers: Vec<(String, String)>,
+    pub body: DirectBody,
+}
+
+fn headers(pairs: &[(&str, String)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), value.clone()))
+        .collect()
+}
+
+/// The content type of a plain-text answer. The web route gets it from the
+/// runtime, which supplies one for a string body; a port with no runtime
+/// underneath has to say what it is sending.
+const TEXT: &str = "text/plain;charset=UTF-8";
+
+pub fn direct_answer(file_path: &Path, range_header: Option<&str>) -> DirectAnswer {
+    let Some(size) = std::fs::metadata(file_path)
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .map(|found| found.len() as i64)
+    else {
+        return DirectAnswer {
+            status: 410,
+            headers: headers(&[("content-type", TEXT.to_string())]),
+            body: DirectBody::Message("That file is no longer on disk.".to_string()),
+        };
+    };
+
+    let content_type = content_type_for(&extension_of(file_path));
+
+    match parse_byte_range(range_header, size) {
+        ByteRange::Unsatisfiable => DirectAnswer {
+            status: 416,
+            headers: headers(&[
+                ("accept-ranges", "bytes".to_string()),
+                ("cache-control", "no-store".to_string()),
+                ("content-range", format!("bytes */{size}")),
+                ("content-type", TEXT.to_string()),
+            ]),
+            body: DirectBody::Message("That range is outside the file.".to_string()),
+        },
+        ByteRange::Span { start, end } => DirectAnswer {
+            status: 206,
+            headers: headers(&[
+                ("accept-ranges", "bytes".to_string()),
+                ("cache-control", "no-store".to_string()),
+                ("content-length", (end - start + 1).to_string()),
+                ("content-range", format!("bytes {start}-{end}/{size}")),
+                ("content-type", content_type.to_string()),
+            ]),
+            body: DirectBody::Slice { start, end },
+        },
+        ByteRange::Absent => DirectAnswer {
+            status: 200,
+            headers: headers(&[
+                ("accept-ranges", "bytes".to_string()),
+                ("cache-control", "no-store".to_string()),
+                ("content-length", size.to_string()),
+                ("content-type", content_type.to_string()),
+            ]),
+            body: DirectBody::Whole,
+        },
+    }
+}

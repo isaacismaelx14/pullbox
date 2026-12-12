@@ -15,13 +15,17 @@
 //! module spreading an async signature over work that has nothing to overlap.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::js::js_round;
+// The containment check and the lexical resolve it is built on belong to
+// playback, which is where the TypeScript keeps them too: every route that
+// serves a file off disk has to agree on what "under the root" means.
+use crate::playback::{inside_root, resolve};
 use crate::spawn::{self, Outcome};
 use crate::validate::format_duration;
 
@@ -163,47 +167,6 @@ pub struct MoveResult {
 /* -------------------------------------------------------------------------- */
 /* Paths                                                                      */
 /* -------------------------------------------------------------------------- */
-
-/// Node's `path.resolve`: absolute, with `.` and `..` folded out, and without
-/// asking the filesystem anything. Resolving for real would follow symlinks,
-/// which is a different question and a slower one.
-fn resolve(target: &Path) -> PathBuf {
-    let absolute = if target.is_absolute() {
-        target.to_path_buf()
-    } else {
-        std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("/"))
-            .join(target)
-    };
-
-    let mut out = PathBuf::new();
-    for part in absolute.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
-/// The resolved path when it sits under `root`, or None.
-///
-/// Compared against the root plus a separator, not the root alone: a folder
-/// named `library-old` beside `library` starts with the same letters and is a
-/// different place entirely.
-fn inside_root(file_path: &Path, root: &Path) -> Option<PathBuf> {
-    let resolved = resolve(file_path);
-    let mut prefix = resolve(root).into_os_string();
-    prefix.push(std::path::MAIN_SEPARATOR_STR);
-    resolved
-        .as_os_str()
-        .as_encoded_bytes()
-        .starts_with(prefix.as_os_str().as_encoded_bytes())
-        .then_some(resolved)
-}
 
 fn organized_root(root: &Path) -> PathBuf {
     root.join(ORGANIZED_DIR_NAME)

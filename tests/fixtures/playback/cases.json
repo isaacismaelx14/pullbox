@@ -33,7 +33,15 @@
     "outside either, and for the same kind of reason: whatever end is worked",
     "out from the header, it is at most the last byte, so it is already before",
     "that start and the later check refuses the range anyway. The early one",
-    "saves the arithmetic, not the answer."
+    "saves the arithmetic, not the answer.",
+    "",
+    "One guard exists in the TypeScript and has nothing to answer for in the",
+    "Rust: the check that `bytes=` carries something on at least one side. An",
+    "empty string reads as zero in JavaScript, which would be a suffix of no",
+    "bytes and a refusal; in Rust it fails to parse as a number at all, and a",
+    "header whose numbers do not parse is already treated as absent. Removing",
+    "the guard changes the Rust's answer to nothing, and the TypeScript's to",
+    "the wrong thing, so only one of the two can be held to it."
   ],
   "scenarios": [
     {
@@ -167,6 +175,32 @@
       "size": 0,
       "expect": {
         "range": "unsatisfiable"
+      }
+    },
+    {
+      "id": "aSuffixOnAnEmptyFileCountsPastItsOwnStart",
+      "name": "a suffix on an empty file ends before it begins",
+      "comment": [
+        "Not a range anyone should be served, and the arithmetic says so: the end",
+        "is the last byte of a file that has none. Both languages work it out the",
+        "same way, which is what this scenario holds them to.",
+        "",
+        "What they do with it afterwards is where they part, and the fixture says",
+        "so rather than hiding it. Handed this span, the TypeScript asks its",
+        "runtime for a read ending at byte minus one and is refused with a",
+        "RangeError, so the request fails. The Rust serves a partial answer of no",
+        "bytes. A port that reproduced the refusal would be panicking on a header",
+        "the client chose, which is worse than answering oddly, so it does not.",
+        "The span itself is pinned; the divergence below it is named, not pinned."
+      ],
+      "ask": "range",
+      "header": "bytes=-100",
+      "size": 0,
+      "expect": {
+        "range": {
+          "start": 0,
+          "end": -1
+        }
       }
     },
     {
@@ -1309,6 +1343,42 @@
       }
     },
     {
+      "id": "aFolderWhereAFileBelongsIsNotAFile",
+      "name": "a folder standing where the file should be is reported as gone",
+      "comment": [
+        "A path that exists is not the same as a file that exists, and",
+        "a folder would otherwise be opened and read as media."
+      ],
+      "folders": ["{{root}}/clip.mp4"],
+      "probes": {
+        "clip.mp4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/clip.mp4",
+      "header": null,
+      "expect": {
+        "status": 410,
+        "headers": {
+          "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "That file is no longer on disk."
+      }
+    },
+    {
       "id": "aQuicktimeContainerKeepsItsOwnType",
       "name": "a .mov is served as quicktime",
       "files": {
@@ -1374,6 +1444,50 @@
       },
       "ask": "direct",
       "file": "{{root}}/clip.m4v",
+      "header": null,
+      "expect": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "cache-control": "no-store",
+          "content-length": "20",
+          "content-type": "video/mp4"
+        },
+        "body": "xxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "anExtensionInCapitalsIsTheSameContainer",
+      "name": "an extension in capitals names the same container",
+      "comment": [
+        "Read from the name and lowered first, so a file that came off",
+        "a case-preserving disk is not sent to be re-encoded for the",
+        "sake of its spelling."
+      ],
+      "files": {
+        "{{root}}/CLIP.MP4": {
+          "bytes": 20
+        }
+      },
+      "probes": {
+        "CLIP.MP4": {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "height": 1080,
+              "duration": "10"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac"
+            }
+          ],
+          "format": {}
+        }
+      },
+      "ask": "direct",
+      "file": "{{root}}/CLIP.MP4",
       "header": null,
       "expect": {
         "status": 200,

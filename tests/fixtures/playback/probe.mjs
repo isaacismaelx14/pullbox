@@ -18,6 +18,10 @@ const root = process.env.PULLBOX_PLAYBACK_DIR;
 const absolute = (spelled) =>
   spelled.replace("{{root}}", root).split("/").join(path.sep);
 
+for (const spelled of scenario.folders ?? []) {
+  await fs.mkdir(absolute(spelled), { recursive: true });
+}
+
 for (const [spelled, file] of Object.entries(scenario.files ?? {})) {
   const target = absolute(spelled);
   await fs.mkdir(path.dirname(target), { recursive: true });

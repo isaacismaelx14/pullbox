@@ -14,6 +14,7 @@ pub mod lookup_cache;
 pub mod lyrics;
 pub mod organize;
 pub mod paths;
+pub mod playback;
 pub mod preferences;
 pub mod probe_cache;
 pub mod spawn;
