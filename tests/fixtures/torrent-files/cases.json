@@ -1,0 +1,2034 @@
+{
+  "$comment": [
+    "What a finished torrent left on disk: the tokens that name its files, the",
+    "walk that finds them, the check that keeps a reader inside the folder, and",
+    "the file manager.",
+    "",
+    "The engine is a stub HTTP server the probe starts before importing the",
+    "module, because the engine's address is frozen at import. Only the one call",
+    "this module makes is answered. In Rust the engine is in the same process, so",
+    "there is nothing to stub: the torrents and the output root arrive as",
+    "arguments and the deciding is what both sides are held to.",
+    "",
+    "The file manager is a stub binary first on PATH, one per platform name, and",
+    "the platform itself is a value the scenario names — patched into `os` on the",
+    "TypeScript side, passed in on the Rust side. So all three branches run on",
+    "whatever machine this is, rather than only the one it happens to be.",
+    "",
+    "The order the files come back in is the delicate part, and the one worth",
+    "reading closely. `localeCompare` with `numeric: true` is full ICU collation,",
+    "which the Rust does not have and does not gain a dependency to get. What it",
+    "has instead is the part these scenarios pin: digit runs read as numbers,",
+    "letters before case, punctuation ahead of digits ahead of letters, and an",
+    "accent folded onto its plain letter. Beyond Latin that stops being true —",
+    "two Greek or Japanese names sort by code point here and by ICU's own tables",
+    "there, and no scenario claims otherwise. It is a list for choosing what to",
+    "watch, and that is the limit worth accepting.",
+    "",
+    "One asymmetry in the module, deliberate on its part and visible here. The",
+    "folder the engine named is checked lexically; a path a token named is",
+    "resolved for real first, links and all, and only then checked. The engine's",
+    "path is one the engine itself wrote, and a token's came off the wire — so",
+    "the two get the care each deserves, and a scenario reports a folder against",
+    "whichever spelling its own call produced.",
+    "",
+    "What is not covered, and in every case because it provably cannot be — each",
+    "of these was cut out of the module and every scenario stayed green:",
+    "",
+    "- The cap of 300 files is pinned as a count and not a list. The walk stops",
+    "  counting before it sorts, so which 300 survive is whatever order the",
+    "  filesystem handed back.",
+    "- Four of the token checks are unreachable as the thing that refuses. The",
+    "  alphabet test refuses nothing the round-trip test would not; the empty",
+    "  token is already refused by the alphabet test needing one character; a NUL",
+    "  reaches the disk and is refused there; and an absolute path is refused by",
+    "  the segment test, which is reached first. Every one of them is pinned as",
+    "  the answer it produces — nothing a caller can see tells them apart.",
+    "- A climbing segment is refused twice: by the segment test, and then by the",
+    "  containment check on the path it resolved to. Cut the first and the second",
+    "  still holds the line, which is the point of having both.",
+    "- Skipping a symlink in the walk is likewise belt and braces. A directory",
+    "  listing reports the link itself and never what it points at, so a link is",
+    "  neither a file nor a folder to the two tests that follow, and is dropped",
+    "  with or without the test that names it."
+  ],
+  "scenarios": [
+    {
+      "id": "aTokenIsThePathInBase64url",
+      "name": "a file's id is its path inside the folder, in base64url",
+      "comment": [
+        "No padding, and `-` and `_` where plain base64 writes `+` and `/`,",
+        "so the whole token survives a URL untouched."
+      ],
+      "ask": "encode",
+      "relative": "Season 1/ep 2.mkv",
+      "expect": {
+        "token": "U2Vhc29uIDEvZXAgMi5ta3Y"
+      }
+    },
+    {
+      "id": "aTokenCarriesNoPadding",
+      "name": "a token is never padded",
+      "comment": [
+        "Plain base64 would write `eA==` here. The `=` means nothing in a",
+        "token and would have to be escaped in a query."
+      ],
+      "ask": "encode",
+      "relative": "x",
+      "expect": {
+        "token": "eA"
+      }
+    },
+    {
+      "id": "aNameOutsideAsciiIsEncodedAsUtf8",
+      "name": "a name outside ASCII is encoded as its UTF-8 bytes",
+      "ask": "encode",
+      "relative": "ñandú/a.mp4",
+      "expect": {
+        "token": "w7FhbmTDui9hLm1wNA"
+      }
+    },
+    {
+      "id": "aTokenNamingAFileResolvesToIt",
+      "name": "a token naming a media file resolves to it",
+      "files": {
+        "{{root}}/Season 1/ep 2.mkv": {
+          "bytes": 9
+        }
+      },
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "relative": "Season 1/ep 2.mkv",
+      "expect": {
+        "path": "Season 1/ep 2.mkv"
+      }
+    },
+    {
+      "id": "aTokenNamingNothingResolvesToNothing",
+      "name": "a token naming a file that is not there resolves to nothing",
+      "folders": ["{{root}}"],
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "relative": "gone.mkv",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aTokenNamingAnUnplayableFileIsRefused",
+      "name": "a token naming something that is not media is refused",
+      "comment": [
+        "The extension is read off the token before the disk is touched, so",
+        "a text file in a torrent's folder is not addressable at all."
+      ],
+      "files": {
+        "{{root}}/notes.txt": {
+          "bytes": 9
+        }
+      },
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "relative": "notes.txt",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aTokenClimbingOutIsRefused",
+      "name": "a token climbing out of the folder is refused",
+      "comment": [
+        "Refused twice over: `..` is not a segment a token may carry, and",
+        "the containment check would refuse the path it resolved to. Both",
+        "are deliberate — see the note in cases about which one bites."
+      ],
+      "files": {
+        "{{root}}/inside/a.mkv": {
+          "bytes": 9
+        },
+        "{{root}}/a.mkv": {
+          "bytes": 9
+        }
+      },
+      "ask": "resolve",
+      "dir": "{{root}}/inside",
+      "token": "Li4vYS5ta3Y",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aTokenOutsideTheAlphabetIsRefused",
+      "name": "a token outside the base64url alphabet is refused",
+      "folders": ["{{root}}"],
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "token": "not a token!",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aTokenThatDoesNotReEncodeIsRefused",
+      "name": "a token that does not re-encode to itself is refused",
+      "comment": [
+        "`YS5ta3Z` decodes to exactly the same `a.mkv` as `YS5ta3Y` does, because the",
+        "bits past the last character are ignored on the way in. Only one spelling of",
+        "a path is its token; the other three are refused rather than quietly",
+        "resolving to the file they name."
+      ],
+      "files": {
+        "{{root}}/a.mkv": {
+          "bytes": 9
+        }
+      },
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "token": "YS5ta3Z",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "anEmptyTokenIsRefused",
+      "name": "an empty token is refused",
+      "folders": ["{{root}}"],
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "token": "",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aTokenNamingAFolderIsRefused",
+      "name": "a token naming a folder is refused",
+      "comment": [
+        "The name ends in a media extension, so only asking the disk what",
+        "it is settles it."
+      ],
+      "folders": ["{{root}}/season.mkv"],
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "relative": "season.mkv",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aSymlinkLeavingTheFolderIsRefused",
+      "name": "a token naming a symlink out of the folder is refused",
+      "comment": [
+        "The real path is taken first and then checked, so a link planted",
+        "inside a torrent's folder cannot point playback at the rest of",
+        "the disk. This is the check that actually holds the line."
+      ],
+      "folders": ["{{root}}/inside"],
+      "files": {
+        "{{root}}/outside/secret.mkv": {
+          "bytes": 9
+        }
+      },
+      "symlinks": {
+        "{{root}}/inside/clip.mkv": "{{root}}/outside/secret.mkv"
+      },
+      "ask": "resolve",
+      "dir": "{{root}}/inside",
+      "relative": "clip.mkv",
+      "expect": {
+        "path": null
+      }
+    },
+    {
+      "id": "aSymlinkStayingInsideResolvesToItsTarget",
+      "name": "a token naming a symlink inside the folder resolves to what it points at",
+      "comment": [
+        "Allowed, because the bytes are in the folder either way — and",
+        "reported as the real path, not the link's, since that is what a",
+        "reader would be handed."
+      ],
+      "files": {
+        "{{root}}/real/clip.mkv": {
+          "bytes": 9
+        }
+      },
+      "symlinks": {
+        "{{root}}/link.mkv": "{{root}}/real/clip.mkv"
+      },
+      "ask": "resolve",
+      "dir": "{{root}}",
+      "relative": "link.mkv",
+      "expect": {
+        "path": "real/clip.mkv"
+      }
+    },
+    {
+      "id": "aFolderOfMediaIsListedWithKindsAndSizes",
+      "name": "every media file in the folder is listed, with its kind and size",
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 7
+        },
+        "{{root}}/song.mp3": {
+          "bytes": 3
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "Y2xpcC5ta3Y",
+            "path": "clip.mkv",
+            "name": "clip.mkv",
+            "bytes": 7,
+            "kind": "video"
+          },
+          {
+            "token": "c29uZy5tcDM",
+            "path": "song.mp3",
+            "name": "song.mp3",
+            "bytes": 3,
+            "kind": "audio"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aNestedFileKeepsItsPathWithForwardSlashes",
+      "name": "a nested file is named by its path inside the folder",
+      "comment": [
+        "Always `/` separated, whatever the platform writes, because the",
+        "path goes into a token and then into a URL."
+      ],
+      "files": {
+        "{{root}}/Season 1/ep 1.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "U2Vhc29uIDEvZXAgMS5ta3Y",
+            "path": "Season 1/ep 1.mkv",
+            "name": "ep 1.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFolderThatIsNotThereListsNothing",
+      "name": "a folder that is not there lists nothing",
+      "comment": [
+        "Still downloading, or deleted from under us: an ordinary state of",
+        "the world, not a failure to report."
+      ],
+      "ask": "list",
+      "dir": "{{root}}/gone",
+      "expect": {
+        "files": []
+      }
+    },
+    {
+      "id": "aHiddenEntryIsSkipped",
+      "name": "a dotfile is skipped",
+      "files": {
+        "{{root}}/.hidden.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "Y2xpcC5ta3Y",
+            "path": "clip.mkv",
+            "name": "clip.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aHiddenFolderIsNotWalked",
+      "name": "a dotfolder is not walked into",
+      "files": {
+        "{{root}}/.trash/clip.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/keep.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "a2VlcC5ta3Y",
+            "path": "keep.mkv",
+            "name": "keep.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aSymlinkIsSkippedRatherThanFollowed",
+      "name": "a symlink is skipped outright, even to media inside the folder",
+      "comment": [
+        "Not resolved and then checked: skipped. A torrent's folder is",
+        "bytes other people sent, and the only guarantee worth having is",
+        "that reading it never leaves it."
+      ],
+      "files": {
+        "{{root}}/real.mkv": {
+          "bytes": 5
+        }
+      },
+      "symlinks": {
+        "{{root}}/link.mkv": "{{root}}/real.mkv"
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "cmVhbC5ta3Y",
+            "path": "real.mkv",
+            "name": "real.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anEmptyFileIsSkipped",
+      "name": "a file of no bytes is skipped",
+      "comment": ["A placeholder the engine has not filled yet."],
+      "files": {
+        "{{root}}/placeholder.mkv": {
+          "bytes": 0
+        },
+        "{{root}}/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "Y2xpcC5ta3Y",
+            "path": "clip.mkv",
+            "name": "clip.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFileThatIsNotMediaIsSkipped",
+      "name": "a file that is not playable is skipped",
+      "files": {
+        "{{root}}/readme.txt": {
+          "bytes": 5
+        },
+        "{{root}}/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "Y2xpcC5ta3Y",
+            "path": "clip.mkv",
+            "name": "clip.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fiveFoldersDeepIsStillMediaSixIsNot",
+      "name": "five folders deep is still a media layout, six is not",
+      "files": {
+        "{{root}}/a/b/c/d/e/deep.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/a/b/c/d/e/f/deeper.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "YS9iL2MvZC9lL2RlZXAubWt2",
+            "path": "a/b/c/d/e/deep.mkv",
+            "name": "deep.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFolderBeyondTheCapStopsAtIt",
+      "name": "a folder of more media than the cap allows stops at the cap",
+      "comment": [
+        "A list this long is already unusable: it is for choosing from,",
+        "not for auditing. Three hundred and one files go in."
+      ],
+      "files": {
+        "{{root}}/0000.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0001.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0002.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0003.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0004.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0005.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0006.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0007.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0008.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0009.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0010.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0011.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0012.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0013.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0014.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0015.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0016.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0017.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0018.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0019.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0020.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0021.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0022.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0023.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0024.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0025.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0026.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0027.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0028.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0029.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0030.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0031.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0032.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0033.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0034.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0035.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0036.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0037.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0038.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0039.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0040.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0041.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0042.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0043.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0044.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0045.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0046.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0047.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0048.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0049.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0050.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0051.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0052.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0053.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0054.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0055.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0056.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0057.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0058.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0059.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0060.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0061.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0062.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0063.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0064.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0065.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0066.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0067.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0068.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0069.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0070.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0071.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0072.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0073.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0074.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0075.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0076.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0077.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0078.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0079.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0080.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0081.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0082.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0083.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0084.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0085.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0086.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0087.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0088.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0089.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0090.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0091.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0092.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0093.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0094.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0095.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0096.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0097.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0098.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0099.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0100.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0101.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0102.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0103.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0104.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0105.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0106.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0107.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0108.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0109.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0110.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0111.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0112.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0113.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0114.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0115.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0116.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0117.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0118.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0119.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0120.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0121.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0122.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0123.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0124.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0125.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0126.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0127.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0128.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0129.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0130.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0131.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0132.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0133.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0134.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0135.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0136.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0137.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0138.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0139.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0140.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0141.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0142.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0143.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0144.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0145.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0146.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0147.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0148.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0149.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0150.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0151.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0152.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0153.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0154.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0155.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0156.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0157.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0158.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0159.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0160.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0161.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0162.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0163.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0164.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0165.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0166.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0167.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0168.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0169.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0170.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0171.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0172.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0173.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0174.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0175.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0176.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0177.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0178.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0179.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0180.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0181.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0182.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0183.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0184.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0185.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0186.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0187.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0188.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0189.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0190.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0191.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0192.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0193.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0194.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0195.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0196.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0197.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0198.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0199.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0200.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0201.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0202.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0203.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0204.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0205.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0206.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0207.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0208.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0209.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0210.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0211.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0212.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0213.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0214.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0215.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0216.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0217.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0218.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0219.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0220.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0221.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0222.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0223.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0224.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0225.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0226.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0227.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0228.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0229.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0230.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0231.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0232.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0233.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0234.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0235.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0236.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0237.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0238.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0239.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0240.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0241.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0242.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0243.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0244.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0245.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0246.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0247.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0248.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0249.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0250.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0251.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0252.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0253.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0254.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0255.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0256.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0257.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0258.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0259.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0260.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0261.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0262.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0263.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0264.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0265.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0266.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0267.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0268.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0269.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0270.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0271.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0272.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0273.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0274.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0275.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0276.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0277.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0278.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0279.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0280.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0281.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0282.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0283.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0284.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0285.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0286.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0287.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0288.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0289.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0290.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0291.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0292.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0293.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0294.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0295.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0296.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0297.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0298.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0299.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/0300.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "count",
+      "dir": "{{root}}",
+      "expect": {
+        "count": 300
+      }
+    },
+    {
+      "id": "episodeTwoComesBeforeEpisodeTen",
+      "name": "episode 2 comes before episode 10, not after it",
+      "comment": [
+        "The whole reason the order is not the plain one: a run of digits is read",
+        "as the number it spells."
+      ],
+      "files": {
+        "{{root}}/ep10.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/ep2.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/ep1.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "ZXAxLm1rdg",
+            "path": "ep1.mkv",
+            "name": "ep1.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "ZXAyLm1rdg",
+            "path": "ep2.mkv",
+            "name": "ep2.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "ZXAxMC5ta3Y",
+            "path": "ep10.mkv",
+            "name": "ep10.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "numbersAreComparedRunByRun",
+      "name": "each run of digits is compared as a number, not the name as a whole",
+      "comment": [
+        "`s01` and `s1` are the same season, so the episode decides; and leading",
+        "zeros change nothing about which number a run spells."
+      ],
+      "files": {
+        "{{root}}/s01e10.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/s01e02.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/s1e3.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "czAxZTAyLm1rdg",
+            "path": "s01e02.mkv",
+            "name": "s01e02.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "czFlMy5ta3Y",
+            "path": "s1e3.mkv",
+            "name": "s1e3.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "czAxZTEwLm1rdg",
+            "path": "s01e10.mkv",
+            "name": "s01e10.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "caseIsNotWhatDecides",
+      "name": "a lower-case name does not sort after every capital",
+      "comment": [
+        "In the plain order every capital comes first, which would scatter a",
+        "folder of mixed names. Letters decide first and case only breaks a tie."
+      ],
+      "files": {
+        "{{root}}/B.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/a.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/C.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "YS5ta3Y",
+            "path": "a.mkv",
+            "name": "a.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "Qi5ta3Y",
+            "path": "B.mkv",
+            "name": "B.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "Qy5ta3Y",
+            "path": "C.mkv",
+            "name": "C.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "caseBreaksATieLowerFirst",
+      "name": "case breaks a tie, the lower-case name first",
+      "comment": null,
+      "files": {
+        "{{root}}/File.mp4": {
+          "bytes": 5
+        },
+        "{{root}}/file.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "ZmlsZS5ta3Y",
+            "path": "file.mkv",
+            "name": "file.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "RmlsZS5tcDQ",
+            "path": "File.mp4",
+            "name": "File.mp4",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "punctuationComesBeforeDigitsAndLetters",
+      "name": "punctuation sorts ahead of digits, and digits ahead of letters",
+      "comment": [
+        "Not the plain order either: `[` outranks a letter there but not a digit."
+      ],
+      "files": {
+        "{{root}}/a.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/[1080p].mkv": {
+          "bytes": 5
+        },
+        "{{root}}/1080p.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "WzEwODBwXS5ta3Y",
+            "path": "[1080p].mkv",
+            "name": "[1080p].mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "MTA4MHAubWt2",
+            "path": "1080p.mkv",
+            "name": "1080p.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "YS5ta3Y",
+            "path": "a.mkv",
+            "name": "a.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anAccentSortsNextToItsPlainLetter",
+      "name": "an accented letter sorts next to the plain one, not after every letter",
+      "comment": [
+        "In the plain order `é` lands past `z`, which puts a Spanish name nowhere",
+        "near the rest of the folder."
+      ],
+      "files": {
+        "{{root}}/f.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/é.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/e.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "ZS5ta3Y",
+            "path": "e.mkv",
+            "name": "e.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "w6kubWt2",
+            "path": "é.mkv",
+            "name": "é.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "Zi5ta3Y",
+            "path": "f.mkv",
+            "name": "f.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "spaceAndHyphenAndSlashKeepTheirOrder",
+      "name": "a space, a hyphen and a separator keep the order they have",
+      "comment": null,
+      "files": {
+        "{{root}}/a/b.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/a b.mkv": {
+          "bytes": 5
+        },
+        "{{root}}/a-b.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "list",
+      "dir": "{{root}}",
+      "expect": {
+        "files": [
+          {
+            "token": "YSBiLm1rdg",
+            "path": "a b.mkv",
+            "name": "a b.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "YS1iLm1rdg",
+            "path": "a-b.mkv",
+            "name": "a-b.mkv",
+            "bytes": 5,
+            "kind": "video"
+          },
+          {
+            "token": "YS9iLm1rdg",
+            "path": "a/b.mkv",
+            "name": "b.mkv",
+            "bytes": 5,
+            "kind": "video"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aTorrentsOwnFolderIsFound",
+      "name": "a torrent that wrote into a folder of its own is found",
+      "comment": null,
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "abc123",
+            "name": "A Film",
+            "outputDir": "{{root}}/downloads/A Film"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "abc123",
+      "expect": {
+        "folder": {
+          "name": "A Film",
+          "dir": "downloads/A Film"
+        }
+      }
+    },
+    {
+      "id": "theHashIsMatchedWithoutRegardToCase",
+      "name": "the hash is matched whatever case it is asked in",
+      "comment": null,
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "ABC123",
+            "name": "A Film",
+            "outputDir": "{{root}}/downloads/A Film"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "aBc123",
+      "expect": {
+        "folder": {
+          "name": "A Film",
+          "dir": "downloads/A Film"
+        }
+      }
+    },
+    {
+      "id": "aHashTheEngineNeverHeardOfIsNothing",
+      "name": "a hash the engine never heard of is nothing",
+      "comment": null,
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "abc123",
+            "name": "A Film",
+            "outputDir": "{{root}}/downloads/A Film"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "def456",
+      "expect": {
+        "folder": null
+      }
+    },
+    {
+      "id": "aTorrentWritingIntoTheRootItselfIsAccepted",
+      "name": "a torrent that wrote straight into the output root is accepted",
+      "comment": [
+        "A single-file torrent writes no folder of its own, so the root is where",
+        "its one file sits. This is the one place where the root counts as being",
+        "inside itself — the check the playback routes use says otherwise."
+      ],
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "abc123",
+            "name": "A Film",
+            "outputDir": "{{root}}/downloads"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "abc123",
+      "expect": {
+        "folder": {
+          "name": "A Film",
+          "dir": "downloads"
+        }
+      }
+    },
+    {
+      "id": "aTorrentWritingOutsideTheRootIsRefused",
+      "name": "a torrent that wrote outside the output root is refused",
+      "comment": [
+        "The path comes from the engine rather than the request, and this keeps a",
+        "reveal or a stream from ever addressing the rest of the disk."
+      ],
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "abc123",
+            "name": "A Film",
+            "outputDir": "{{root}}/elsewhere"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "abc123",
+      "expect": {
+        "folder": null
+      }
+    },
+    {
+      "id": "aSiblingWhoseNameStartsWithTheRootIsRefused",
+      "name": "a folder whose name merely starts with the root's is refused",
+      "comment": [
+        "`downloads-evil` is not inside `downloads`. Without the separator in the",
+        "comparison it would read as though it were."
+      ],
+      "engine": {
+        "outputDir": "{{root}}/downloads",
+        "torrents": [
+          {
+            "infoHash": "abc123",
+            "name": "A Film",
+            "outputDir": "{{root}}/downloads-evil/A Film"
+          }
+        ]
+      },
+      "folders": ["{{root}}/downloads"],
+      "ask": "folder",
+      "hash": "abc123",
+      "expect": {
+        "folder": null
+      }
+    },
+    {
+      "id": "aFileOnMacOpensItsFolderWithItSelected",
+      "name": "on macOS a file opens its folder with the file selected",
+      "comment": [
+        "An argument array, never a command line, so nothing in a torrent's own",
+        "file names can reach a shell."
+      ],
+      "platform": "darwin",
+      "managers": ["open"],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "reveal",
+      "target": "{{root}}/clip.mkv",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "open",
+          "args": ["-R", "{{root}}/clip.mkv"]
+        }
+      }
+    },
+    {
+      "id": "aFolderOnMacOpensItself",
+      "name": "on macOS a folder opens itself",
+      "comment": null,
+      "platform": "darwin",
+      "managers": ["open"],
+      "folders": ["{{root}}/show"],
+      "ask": "reveal",
+      "target": "{{root}}/show",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "open",
+          "args": ["{{root}}/show"]
+        }
+      }
+    },
+    {
+      "id": "aFileOnWindowsIsSelectedInExplorer",
+      "name": "on Windows a file is selected in Explorer",
+      "comment": [
+        "Explorer wants the switch and the path as one argument, with no space",
+        "after the comma."
+      ],
+      "platform": "win32",
+      "managers": ["explorer"],
+      "files": {
+        "{{root}}/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "reveal",
+      "target": "{{root}}/clip.mkv",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "explorer",
+          "args": ["/select,{{root}}/clip.mkv"]
+        }
+      }
+    },
+    {
+      "id": "aFolderOnWindowsOpensItself",
+      "name": "on Windows a folder opens itself",
+      "comment": null,
+      "platform": "win32",
+      "managers": ["explorer"],
+      "folders": ["{{root}}/show"],
+      "ask": "reveal",
+      "target": "{{root}}/show",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "explorer",
+          "args": ["{{root}}/show"]
+        }
+      }
+    },
+    {
+      "id": "aFileElsewhereOpensTheFolderHoldingIt",
+      "name": "everywhere else a file opens the folder holding it",
+      "comment": [
+        "`xdg-open` has no way to select a file, so the folder is the most that",
+        "can be asked for."
+      ],
+      "platform": "linux",
+      "managers": ["xdg-open"],
+      "files": {
+        "{{root}}/show/clip.mkv": {
+          "bytes": 5
+        }
+      },
+      "ask": "reveal",
+      "target": "{{root}}/show/clip.mkv",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "xdg-open",
+          "args": ["{{root}}/show"]
+        }
+      }
+    },
+    {
+      "id": "aFolderElsewhereOpensItself",
+      "name": "everywhere else a folder opens itself",
+      "comment": null,
+      "platform": "linux",
+      "managers": ["xdg-open"],
+      "folders": ["{{root}}/show"],
+      "ask": "reveal",
+      "target": "{{root}}/show",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "xdg-open",
+          "args": ["{{root}}/show"]
+        }
+      }
+    },
+    {
+      "id": "aTargetThatIsNotThereOpensNothing",
+      "name": "a target that is not on disk opens nothing at all",
+      "comment": [
+        "Asked of the disk first: without that, a file manager would be launched",
+        "to show the user a window about nothing."
+      ],
+      "platform": "darwin",
+      "managers": ["open"],
+      "ask": "reveal",
+      "target": "{{root}}/gone.mkv",
+      "expect": {
+        "ok": false,
+        "spawned": null
+      }
+    },
+    {
+      "id": "aFileManagerThatIsNotInstalledIsReported",
+      "name": "a file manager that cannot be launched is reported as a failure",
+      "comment": null,
+      "platform": "linux",
+      "managers": [],
+      "folders": ["{{root}}/show"],
+      "ask": "reveal",
+      "target": "{{root}}/show",
+      "expect": {
+        "ok": false,
+        "spawned": null
+      }
+    },
+    {
+      "id": "aFileManagerThatRefusesIsStillASuccess",
+      "name": "a file manager that runs and refuses still counts as opened",
+      "comment": [
+        "All this can honestly report is that the thing was launched. What it did",
+        "with the path afterwards is between the user and their desktop."
+      ],
+      "platform": "darwin",
+      "managers": ["open"],
+      "folders": ["{{root}}/show"],
+      "ask": "reveal",
+      "target": "{{root}}/show",
+      "expect": {
+        "ok": true,
+        "spawned": {
+          "bin": "open",
+          "args": ["{{root}}/show"]
+        }
+      },
+      "managerExit": 3
+    }
+  ]
+}
