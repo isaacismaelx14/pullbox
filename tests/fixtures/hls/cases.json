@@ -1,0 +1,1032 @@
+{
+  "$comment": [
+    "Pins src/lib/hls.ts before it is ported to Rust.",
+    "",
+    "HLS rather than a piped fragmented mp4, because the webview asks for a",
+    "range on every media request and gives up when the server cannot",
+    "serve one — and a live encode has no length to range over. Each",
+    "segment here is a small complete file that ranges fine.",
+    "",
+    "Two things are faked, and only these two. ffmpeg is a shell stub that",
+    "writes a playlist instead of encoding anything, with the behaviour",
+    "written into the script, so one stub is one scenario. And the session",
+    "folders are put under the scenario's own temporary root rather than",
+    "the machine's, so nothing outlives the run.",
+    "",
+    "Two things are patched on the TypeScript side, because they are",
+    "module constants there and arguments in the Rust. The clock, so the",
+    "sixty-second wait for a first segment can be reached without waiting",
+    "sixty seconds: the deadline and the loop both read it, and moving it",
+    "forward between the two is what a timeout is from the inside. And the",
+    "timer the idle sweep runs on, which is captured rather than left to",
+    "fire, so a scenario can say when it runs.",
+    "",
+    "What is not covered: the signal handlers that kill every encoder when",
+    "the process goes down. Reaching them means ending the process that",
+    "would have to report what happened. The registry living on",
+    "`globalThis` is not covered either, and has no counterpart to cover:",
+    "it is there because a dev-server reload re-evaluates the module, and",
+    "nothing re-evaluates a Rust module. The Rust's sessions belong to",
+    "whoever holds them.",
+    "",
+    "Nor the timer stopping itself once the last session is gone. The Rust",
+    "has no timer to stop — the sweep is a method, and when it runs is the",
+    "caller's business — so there is nothing there to hold to it.",
+    "",
+    "One line cannot be held to anything, and it is worth saying why rather",
+    "than leaving it looking untested. A segment is sliced out of the buffer",
+    "it was read into, against the buffer being a view onto a larger pooled",
+    "allocation — which would put whatever else was in that pool into the",
+    "response. Measured on this runtime, the read allocates exactly the file's",
+    "length at offset nought, so there is no pool to slice out of and removing",
+    "the slice changes nothing. The pooling the comment describes belongs to",
+    "building a buffer from a string, not to reading a file. The Rust has",
+    "nothing there to guard at all: its read answers with a vector of exactly",
+    "the bytes."
+  ],
+  "scenarios": [
+    {
+      "id": "theArgvForATypicalEncode",
+      "name": "the whole command line for an ordinary encode",
+      "comment": [
+        "Every flag in one answer, because they only mean anything together.",
+        "`event` rather than `vod` so the playlist can be read while it grows",
+        "and no segment is ever dropped; a list size of nought so the player",
+        "can seek back over everything written so far; and a segment time that",
+        "is also the client's reload interval, which is what paces startup."
+      ],
+      "steps": [
+        {
+          "args": {
+            "file": "/videos/clip.mkv",
+            "kbps": 3000,
+            "dir": "/work/abc"
+          }
+        }
+      ],
+      "expect": [
+        [
+          "-nostdin",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-i",
+          "/videos/clip.mkv",
+          "-c:v",
+          "h264_videotoolbox",
+          "-b:v",
+          "3000k",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-f",
+          "hls",
+          "-hls_time",
+          "2",
+          "-hls_playlist_type",
+          "event",
+          "-hls_list_size",
+          "0",
+          "-hls_flags",
+          "independent_segments",
+          "-hls_segment_filename",
+          "/work/abc/seg%05d.ts",
+          "/work/abc/index.m3u8"
+        ]
+      ]
+    },
+    {
+      "id": "theBitrateCarriesItsUnit",
+      "name": "the bitrate is spelled with its unit",
+      "steps": [
+        {
+          "args": {
+            "file": "/videos/clip.mkv",
+            "kbps": 1200,
+            "dir": "/work/abc"
+          }
+        }
+      ],
+      "expect": [
+        [
+          "-nostdin",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-i",
+          "/videos/clip.mkv",
+          "-c:v",
+          "h264_videotoolbox",
+          "-b:v",
+          "1200k",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-f",
+          "hls",
+          "-hls_time",
+          "2",
+          "-hls_playlist_type",
+          "event",
+          "-hls_list_size",
+          "0",
+          "-hls_flags",
+          "independent_segments",
+          "-hls_segment_filename",
+          "/work/abc/seg%05d.ts",
+          "/work/abc/index.m3u8"
+        ]
+      ]
+    },
+    {
+      "id": "pathsArePassedThroughUntouched",
+      "name": "a path keeps every character it came with",
+      "comment": [
+        "There is no shell here, so there is nothing to quote for: the",
+        "argument arrives at ffmpeg exactly as it was built."
+      ],
+      "steps": [
+        {
+          "args": {
+            "file": "/videos/a film's cut [1080p].mkv",
+            "kbps": 1800,
+            "dir": "/work/abc"
+          }
+        }
+      ],
+      "expect": [
+        [
+          "-nostdin",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-i",
+          "/videos/a film's cut [1080p].mkv",
+          "-c:v",
+          "h264_videotoolbox",
+          "-b:v",
+          "1800k",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-f",
+          "hls",
+          "-hls_time",
+          "2",
+          "-hls_playlist_type",
+          "event",
+          "-hls_list_size",
+          "0",
+          "-hls_flags",
+          "independent_segments",
+          "-hls_segment_filename",
+          "/work/abc/seg%05d.ts",
+          "/work/abc/index.m3u8"
+        ]
+      ]
+    },
+    {
+      "id": "segmentLinesBecomeQueries",
+      "name": "a segment line is rewritten as a query",
+      "comment": [
+        "A bare filename would resolve against the route's own directory",
+        "and miss. Everything that is not a segment line is handed back",
+        "exactly as it was read, down to the trailing newline."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:2.000000,\nseg00000.ts\n#EXTINF:2.000000,\nseg00001.ts\n"
+        },
+        {
+          "readPlaylist": {
+            "streamPath": "/api/jobs/7/stream"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:2.000000,\n/api/jobs/7/stream?seg=seg00000.ts\n#EXTINF:2.000000,\n/api/jobs/7/stream?seg=seg00001.ts\n",
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "aNameThatMerelyLooksLikeASegmentIsLeftAlone",
+      "name": "only the shape this module writes is rewritten",
+      "comment": [
+        "Five digits and nothing else, which is exactly what the segment",
+        "filename pattern produces. Anything else is somebody else's line",
+        "and is not touched — a rewritten `../seg00000.ts` would be a",
+        "query asking for a file outside the session."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "write": "seg0.ts\nseg000000.ts\nsegment00000.ts\nseg00000.tsx\nseg00000.TS\n../seg00000.ts\nsub/seg00000.ts\nseg0000a.ts"
+        },
+        {
+          "readPlaylist": {
+            "streamPath": "/s"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "text": "seg0.ts\nseg000000.ts\nsegment00000.ts\nseg00000.tsx\nseg00000.TS\n../seg00000.ts\nsub/seg00000.ts\nseg0000a.ts",
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "surroundingSpaceOnASegmentLineIsLost",
+      "name": "a segment line is recognised through its own padding",
+      "comment": [
+        "The padding goes with the rewrite, because what replaces the",
+        "line is built rather than edited. ffmpeg does not write padding;",
+        "this says what happens if anything ever does."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "write": "  seg00000.ts  \nseg00001.ts"
+        },
+        {
+          "readPlaylist": {
+            "streamPath": "/s"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "text": "/s?seg=seg00000.ts\n/s?seg=seg00001.ts",
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "aCarriageReturnIsTrimmedAway",
+      "name": "a line ending in a carriage return is still a segment",
+      "comment": ["Trimmed on the way in, and not put back on the way out."],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "write": "seg00000.ts\r\nseg00001.ts\r\n"
+        },
+        {
+          "readPlaylist": {
+            "streamPath": "/s"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "text": "/s?seg=seg00000.ts\n/s?seg=seg00001.ts\n",
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "aSegmentIsHandedBackAsItsOwnBytes",
+      "name": "a segment is read back exactly as long as it is",
+      "comment": [
+        "The length is asked for because the answer used to be a view",
+        "onto a pooled allocation larger than the file, and a response",
+        "built from the pool rather than the file would carry whatever",
+        "else was in it."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "writeSegment": {
+            "name": "seg00000.ts",
+            "bytes": "GsegmentG"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "seg00000.ts"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "bytes": "GsegmentG",
+          "length": 9,
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "aNameOfTheWrongShapeIsRefused",
+      "name": "a name the module did not write is refused",
+      "comment": [
+        "The name comes off the wire, so only the shape this module writes",
+        "is read back and nothing can traverse out of the session folder.",
+        "A refused name is not counted as use either: it must not keep a",
+        "session alive that nothing is really playing."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "writeSegment": {
+            "name": "seg00000.ts",
+            "bytes": "here"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "seg0.ts"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "seg00000.tsx"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "SEG00000.TS"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "../seg00000.ts"
+          }
+        },
+        {
+          "readSegment": {
+            "name": "sub/seg00000.ts"
+          }
+        },
+        {
+          "readSegment": {
+            "name": ""
+          }
+        },
+        {
+          "readSegment": {
+            "name": "seg00000.ts\u0000"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "written": true
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": false
+        }
+      ]
+    },
+    {
+      "id": "aWellShapedNameWithNoFileIsRefused",
+      "name": "a segment that was never written is refused",
+      "comment": [
+        "Counted as use, unlike a refused name: the shape was right, so",
+        "something really is playing and simply ran ahead of the encoder."
+      ],
+      "steps": [
+        {
+          "bare": true
+        },
+        {
+          "readSegment": {
+            "name": "seg00042.ts"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "bare": true
+        },
+        {
+          "bytes": null,
+          "length": null,
+          "touched": true
+        }
+      ]
+    },
+    {
+      "id": "anEncodeThatWritesAPlaylistStarts",
+      "name": "a session is ready once a segment is named",
+      "comment": [
+        "Waited for, not assumed: the playlist names a segment only once",
+        "that segment is complete on disk, so a player sent there finds",
+        "something to play."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "runs": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "runs": 1
+        },
+        {
+          "live": 1
+        }
+      ]
+    },
+    {
+      "id": "aPlaylistThatNamesNothingYetIsWaitedOut",
+      "name": "a playlist with no segment named in it is not ready",
+      "comment": [
+        "The encoder writes the playlist before it has anything to put in it.",
+        "Returning then would send a player to a playlist with nothing to",
+        "play, so the wait is for a segment to be named rather than for the",
+        "file to appear."
+      ],
+      "ffmpeg": {
+        "header": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n",
+        "segmentAfter": 0.4,
+        "write": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        }
+      ]
+    },
+    {
+      "id": "theSameFileIsEncodedOnce",
+      "name": "the same file is not encoded twice at once",
+      "comment": [
+        "The player re-fetches the playlist as it grows, and without reuse",
+        "every one of those polls would start another encoder over the",
+        "same video."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "runs": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "runs": 1
+        },
+        {
+          "live": 1
+        }
+      ]
+    },
+    {
+      "id": "beingHandedTheSameSessionCountsAsUse",
+      "name": "asking for a session again is itself a use of it",
+      "comment": [
+        "A player that is still fetching the playlist is still watching, and",
+        "the ask is what proves it. Without this the idle clock would run from",
+        "the moment the encoder started and cut off a session that is being",
+        "used the whole time."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "advance": 300000
+        },
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "advance": 300000
+        },
+        {
+          "sweep": true
+        },
+        {
+          "sessions": true
+        },
+        {
+          "runs": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "swept": true
+        },
+        {
+          "live": 1
+        },
+        {
+          "runs": 1
+        }
+      ]
+    },
+    {
+      "id": "twoFilesGetTwoEncoders",
+      "name": "two files are two sessions",
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "one.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "ensure": {
+            "file": "two.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "runs": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "runs": 2
+        },
+        {
+          "live": 2
+        }
+      ]
+    },
+    {
+      "id": "anEncoderThatDiesAtOnceIsReported",
+      "name": "an encoder that cannot start is reported, not waited for",
+      "comment": [
+        "And the session goes with it: there is nothing to reuse and",
+        "nothing to sweep later."
+      ],
+      "ffmpeg": {
+        "exit": 1
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": false,
+          "error": "That file could not be converted."
+        },
+        {
+          "live": 0
+        }
+      ]
+    },
+    {
+      "id": "anEncoderThatDiesAfterStartingIsReplaced",
+      "name": "a session whose encoder died is not handed out again",
+      "comment": [
+        "It wrote enough to start and then fell over, which is a session",
+        "that can serve what is on disk but will never grow. The next",
+        "caller gets a new encoder rather than that one."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n",
+        "exitAfter": 0.2,
+        "exit": 1
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "untilFailed": true
+        },
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "runs": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "failed": true
+        },
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "runs": 2
+        }
+      ]
+    },
+    {
+      "id": "aFirstSegmentThatNeverComesTimesOut",
+      "name": "an encode that names no segment is given up on",
+      "comment": [
+        "The clock is moved forward after the deadline is set and before the loop",
+        "first reads it, which is what a minute of waiting is from the inside: two",
+        "readings go by untouched — the session's own timestamp and the deadline —",
+        "and the third comes back a minute later. Giving up is better than a",
+        "request that hangs until the client gives up instead."
+      ],
+      "ffmpeg": {},
+      "steps": [
+        {
+          "arm": {
+            "afterCalls": 2,
+            "byMs": 60001
+          }
+        },
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": false,
+          "error": "Converting that file took too long."
+        },
+        {
+          "live": 0
+        }
+      ]
+    },
+    {
+      "id": "theEncoderIsHandedTheArgsThisModuleBuilds",
+      "name": "the running encoder was given the command line this module builds",
+      "comment": [
+        "Ties the two halves together: the argv above is what this one",
+        "actually received. The session folder is a uuid of its own under",
+        "the machine's temporary directory, put back as {{id}} here."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 2500
+          }
+        },
+        {
+          "argv": {
+            "run": 1
+          }
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        [
+          "-nostdin",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-i",
+          "{{root}}/clip.mkv",
+          "-c:v",
+          "h264_videotoolbox",
+          "-b:v",
+          "2500k",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-f",
+          "hls",
+          "-hls_time",
+          "2",
+          "-hls_playlist_type",
+          "event",
+          "-hls_list_size",
+          "0",
+          "-hls_flags",
+          "independent_segments",
+          "-hls_segment_filename",
+          "{{root}}/pullbox-hls/{{id}}/seg%05d.ts",
+          "{{root}}/pullbox-hls/{{id}}/index.m3u8"
+        ]
+      ]
+    },
+    {
+      "id": "anIdleSessionIsSweptAway",
+      "name": "a session nothing has asked for is stopped",
+      "comment": [
+        "Five minutes with nothing asking for it means nobody is playing",
+        "it, and an encoder left running costs the whole machine. The",
+        "folder holds only segments this session wrote, under a uuid of",
+        "its own, so there is nothing of the user's to lose with it."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "advance": 300001
+        },
+        {
+          "sweep": true
+        },
+        {
+          "sessions": true
+        },
+        {
+          "dirGone": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "swept": true
+        },
+        {
+          "live": 0
+        },
+        {
+          "gone": true
+        }
+      ]
+    },
+    {
+      "id": "aSessionStillInUseSurvivesTheSweep",
+      "name": "a session idle for exactly the limit is left alone",
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "advance": 300000
+        },
+        {
+          "sweep": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "swept": true
+        },
+        {
+          "live": 1
+        }
+      ],
+      "comment": [
+        "The boundary, and on the surviving side of it: the sweep asks",
+        "whether more than the limit has passed, not whether the limit",
+        "has been reached."
+      ]
+    },
+    {
+      "id": "readingKeepsASessionAlive",
+      "name": "reading from a session is what keeps it",
+      "comment": [
+        "Ten minutes after it started and still here, because the idle",
+        "clock runs from the last read rather than from the start. A",
+        "player that is paused and still fetching has not stopped",
+        "watching."
+      ],
+      "ffmpeg": {
+        "write": "#EXTM3U\n#EXTINF:2.000000,\nseg00000.ts\n"
+      },
+      "steps": [
+        {
+          "ensure": {
+            "file": "clip.mkv",
+            "kbps": 3000
+          }
+        },
+        {
+          "advance": 299999
+        },
+        {
+          "readPlaylist": {
+            "streamPath": "/s"
+          }
+        },
+        {
+          "advance": 299999
+        },
+        {
+          "sweep": true
+        },
+        {
+          "sessions": true
+        }
+      ],
+      "expect": [
+        {
+          "started": true,
+          "playlistNamesSegment": true
+        },
+        {
+          "text": "#EXTM3U\n#EXTINF:2.000000,\n/s?seg=seg00000.ts\n",
+          "touched": true
+        },
+        {
+          "swept": true
+        },
+        {
+          "live": 1
+        }
+      ]
+    }
+  ]
+}
