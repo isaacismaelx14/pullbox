@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.3.0...pullbox-v0.3.1) (2026-12-12)
+
+
+### Documentation
+
+* report conduct issues through GitHub instead of a personal inbox ([f6f0d47](https://github.com/isaacismaelx14/pullbox/commit/f6f0d4743a8ff39bf48cfdd5baf9793426991b1a))
+
 ## [0.3.0](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.2.2...pullbox-v0.3.0) (2026-12-11)
 
 
