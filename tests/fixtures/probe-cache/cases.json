@@ -388,6 +388,71 @@
           }
         ]
       }
+    },
+    {
+      "id": "theSecondEvictionTakesTheNextOldest",
+      "name": "a second eviction takes the next oldest, not the newest",
+      "comment": [
+        "The first eviction cannot tell a shift from a swap: both remove the",
+        "front. A swap then moves the last entry into the hole, so the second",
+        "eviction takes what was the newest. Found by a break round against",
+        "the Rust port, where an index map offers both and the cheaper one is",
+        "the wrong one; a JS Map has no such choice to get wrong, which is",
+        "exactly why the Rust needs this pinned."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "fill": {
+            "count": 40,
+            "prefix": "u",
+            "source": "youtube"
+          }
+        },
+        {
+          "url": "x",
+          "source": "youtube"
+        },
+        {
+          "url": "y",
+          "source": "youtube"
+        },
+        {
+          "url": "x",
+          "source": "youtube"
+        },
+        {
+          "url": "u1",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "filled": 40,
+            "runs": 40
+          },
+          {
+            "title": "probe-41",
+            "runs": 41
+          },
+          {
+            "title": "probe-42",
+            "runs": 42
+          },
+          {
+            "title": "probe-41",
+            "runs": 42
+          },
+          {
+            "title": "probe-43",
+            "runs": 43
+          }
+        ]
+      }
     }
   ]
 }

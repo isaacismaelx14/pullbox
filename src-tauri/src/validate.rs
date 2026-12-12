@@ -26,6 +26,21 @@ pub enum Source {
     X,
 }
 
+impl Source {
+    /// The name the frontend and the caches spell it with. It has to agree
+    /// with the serde rename above: a cache key built from one and read with
+    /// the other would never hit.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Source::Youtube => "youtube",
+            Source::Pinterest => "pinterest",
+            Source::Instagram => "instagram",
+            Source::Tiktok => "tiktok",
+            Source::X => "x",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Paste {

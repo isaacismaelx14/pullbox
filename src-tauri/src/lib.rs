@@ -14,6 +14,7 @@ pub mod lookup_cache;
 pub mod lyrics;
 pub mod paths;
 pub mod preferences;
+pub mod probe_cache;
 pub mod spawn;
 pub mod tool_install;
 pub mod tool_sources;
