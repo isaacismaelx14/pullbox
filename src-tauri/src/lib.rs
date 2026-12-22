@@ -40,6 +40,8 @@ pub mod zip;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -176,6 +178,11 @@ fn child_path() -> std::ffi::OsString {
     std::env::join_paths(parts).unwrap_or(inherited)
 }
 
+/// CREATE_NO_WINDOW. Named here because the winapi crate is not a dependency
+/// and a bare 0x08000000 at the call site says nothing.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// The staged runtime keeps the host executable's extension: Windows will not
 /// launch an `exec`-bit-less, extension-less file, and the stager names it to
 /// match.
@@ -278,6 +285,13 @@ fn spawn_server(
     torrent: Option<&TorrentEngine>,
 ) -> std::io::Result<Child> {
     let mut command = Command::new(node);
+
+    // `windows_subsystem = "windows"` in main.rs silences the console for this
+    // process only. node.exe is a console-subsystem binary, so without this flag
+    // Windows hands the child a console of its own and a black window sits next
+    // to the app for as long as the server runs.
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
 
     if let Some(engine) = torrent {
         // Without these two the Torrent tool reports the engine as unavailable
@@ -525,9 +539,95 @@ fn install_signal_handlers(app: &tauri::AppHandle) {
 #[cfg(not(unix))]
 fn install_signal_handlers(_app: &tauri::AppHandle) {}
 
+/// Asks GitHub whether a newer Pullbox exists and, with the user's consent,
+/// installs it and restarts into it.
+///
+/// This lives in Rust rather than in the web app deliberately. The updater
+/// earns its keep precisely when a release shipped broken — and the releases
+/// that shipped broken were ones whose bundled server would not start, so the
+/// page that a JavaScript updater would run on never loads. Down here it still
+/// runs, and can carry the fix. It also keeps the webview, which is an
+/// http://127.0.0.1 origin, from needing permission to install software.
+///
+/// Every failure is written to stderr and dropped: being offline, or behind a
+/// proxy that blocks GitHub, must never be the reason the app will not open.
+#[cfg(not(debug_assertions))]
+fn check_for_update(app: &tauri::AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    use tauri_plugin_updater::UpdaterExt;
+
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("pullbox-updater".into())
+        .spawn(move || {
+            let updater = match handle.updater() {
+                Ok(updater) => updater,
+                Err(error) => {
+                    eprintln!("pullbox: no updater: {error}");
+                    return;
+                }
+            };
+
+            let found = match tauri::async_runtime::block_on(updater.check()) {
+                Ok(found) => found,
+                Err(error) => {
+                    eprintln!("pullbox: could not check for updates: {error}");
+                    return;
+                }
+            };
+
+            let Some(update) = found else {
+                return;
+            };
+
+            // Worth saying out loud: the whole app comes down again, server and
+            // node runtime included, because that is what the bundle holds.
+            let agreed = handle
+                .dialog()
+                .message(format!(
+                    "Pullbox {} is available. It downloads in full, some 65 MB, \
+                     and Pullbox restarts once it is in place.",
+                    update.version
+                ))
+                .title("An update is ready")
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "Install and restart".into(),
+                    "Not now".into(),
+                ))
+                .blocking_show();
+
+            if !agreed {
+                return;
+            }
+
+            if let Err(error) =
+                tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {}))
+            {
+                eprintln!("pullbox: could not install the update: {error}");
+                handle
+                    .dialog()
+                    .message(format!("The update could not be installed: {error}"))
+                    .title("Update failed")
+                    .blocking_show();
+                return;
+            }
+
+            handle.restart();
+        });
+
+    if let Err(error) = spawned {
+        eprintln!("pullbox: could not watch for updates: {error}");
+    }
+}
+
+#[cfg(debug_assertions)]
+fn check_for_update(_app: &tauri::AppHandle) {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let (window, load, status) = open_window(app.handle())?;
             let handle = app.handle().clone();
@@ -553,6 +653,8 @@ pub fn run() {
                 eprintln!("pullbox: startup failed: {reason}");
                 show_failure(&window, &status, &reason);
             }
+
+            check_for_update(app.handle());
 
             Ok(())
         })

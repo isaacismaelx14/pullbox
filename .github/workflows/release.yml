@@ -98,6 +98,16 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the updater bundles. Without it the .sig files are never
+          # written, the action skips latest.json, and installed copies go on
+          # believing they are current.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.prepare.outputs.id }}
+          # Required, not cosmetic. Given releaseId alone the action writes
+          # latest.json pointing at releases/latest/download/<bundle>, and
+          # 0.2.0 through 0.2.2 carry no updater bundles at all: the first
+          # release without them that lands on top would break every client.
+          tagName: ${{ needs.prepare.outputs.tag }}
           args: ${{ matrix.args }}
