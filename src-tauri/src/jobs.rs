@@ -9,9 +9,7 @@
 //! values arrive as arguments and the registry is something a caller holds.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -19,9 +17,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::gallery;
 use crate::js::{js_round, slice_utf16};
-use crate::spawn::{self, Outcome};
-use crate::validate::{Source, is_audio_format, parse_height};
+use crate::playback::inside_root;
+use crate::spawn::{self, Ended, Outcome};
+use crate::torrent_files::reveal_on_disk;
+use crate::validate::{Source, is_audio_format, parse_height, safe_filename};
+use crate::zip::write_stored_zip;
 
 /// The tool, when the environment did not name one.
 pub const DEFAULT_BIN: &str = "yt-dlp";
@@ -33,6 +35,8 @@ pub const INDEX_NAME: &str = "index.json";
 pub const SCRATCH_DIR: &str = ".downloads";
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longer than any reasonable transfer; past it the tool is hung, not slow.
+const JOB_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const JOB_RETENTION_MS: i64 = 6 * 60 * 60 * 1000;
 
 /// How many characters of a tool's complaint reach the user.
@@ -291,6 +295,10 @@ pub fn to_view(job: &Job) -> JobView {
 #[derive(Debug, Default)]
 pub struct Jobs {
     held: Mutex<BTreeMap<String, Job>>,
+    /// Two downloads run at once and each writes the index as it goes. Without
+    /// this they would share one temporary file, and the slower of the two
+    /// could put an older snapshot back over a newer one.
+    saving: Mutex<()>,
 }
 
 impl Jobs {
@@ -314,6 +322,31 @@ impl Jobs {
 
     pub fn remove(&self, id: &str) -> bool {
         self.locked().remove(id).is_some()
+    }
+
+    /// Takes a queued job for a worker, or answers false when it is not waiting
+    /// any more. One step, so a job deleted while its turn came up cannot be
+    /// started on the way out.
+    pub fn claim(&self, id: &str) -> bool {
+        match self.locked().get_mut(id) {
+            Some(job) if job.status == JobStatus::Queued => {
+                job.status = JobStatus::Downloading;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Removes a job nothing is working on, for the same reason in one step.
+    fn remove_idle(&self, id: &str) -> bool {
+        let mut held = self.locked();
+        match held.get(id) {
+            Some(job) if !matches!(job.status, JobStatus::Downloading | JobStatus::Processing) => {
+                held.remove(id);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn has(&self, id: &str) -> bool {
@@ -341,6 +374,10 @@ fn job_dir(root: &Path, id: &str) -> PathBuf {
 /// just moved a file needs to know, because for it an unwritten index is a
 /// broken record rather than a stale one.
 pub fn persist(jobs: &Jobs, root: &Path) -> bool {
+    let _saving = jobs
+        .saving
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let all: Vec<Job> = jobs.locked().values().cloned().collect();
     let Ok(body) = serde_json::to_string_pretty(&serde_json::json!({
         "version": 1,
@@ -1170,16 +1207,23 @@ fn is_post_transfer_stage(line: &str) -> bool {
         .is_some_and(|tail| tail.chars().all(|ch| ch.is_alphanumeric() || ch == '_'))
 }
 
+/// The programs a download runs, and the browser whose cookies they may read.
+pub struct Tools<'a> {
+    pub ytdlp: &'a str,
+    pub gallery: &'a str,
+    pub cookies: Option<&'a str>,
+}
+
 /// Runs the download and reports every change as it happens.
 ///
-/// The gallery path is the caller's to supply: an item picked out of a post
-/// goes through gallery-dl, the only one of the two that can address a
-/// carousel by position and the only one that sees images at all.
+/// An item picked out of a post goes through gallery-dl, the only one of the
+/// two that can address a carousel by position and the only one that sees
+/// images at all. Everything else stays on the yt-dlp path, which is what
+/// carries the resolution ladder and clip trimming.
 pub fn execute(
     jobs: &Jobs,
     roots: &Roots,
-    bin: &str,
-    cookies: Option<&str>,
+    tools: &Tools<'_>,
     id: &str,
     on_change: &dyn Fn(&JobView),
 ) {
@@ -1194,79 +1238,77 @@ pub fn execute(
             persist(jobs, root);
         }
     };
+    let fail = |job: &mut Job, why: String| {
+        job.status = JobStatus::Error;
+        job.error = Some(why);
+        settle(job, true);
+    };
 
     if std::fs::create_dir_all(&dir).is_err() {
-        job.status = JobStatus::Error;
-        job.error = Some("Could not create the output folder.".to_string());
-        settle(&job, true);
+        fail(&mut job, "Could not create the output folder.".to_string());
         return;
     }
 
-    let args = download_args(&job, &dir, cookies);
+    let selection = job.item_nums.clone().unwrap_or_default();
+    let via_gallery = !selection.is_empty();
+    let bundling = selection.len() > 1;
+    // A bundle lands in a subfolder so the finished zip ends up as the only
+    // file at the job's top level, which is the one the download route serves.
+    let items_dir = dir.join("items");
+
+    let (bin, name, args) = if via_gallery {
+        let into = if bundling { &items_dir } else { &dir };
+        let _ = std::fs::create_dir_all(into);
+        let args =
+            gallery::download_args(&job.url, &selection, &into.to_string_lossy(), tools.cookies);
+        (tools.gallery, "gallery-dl", args)
+    } else {
+        let args = download_args(&job, &dir, tools.cookies);
+        (tools.ytdlp, "yt-dlp", args)
+    };
 
     job.status = JobStatus::Downloading;
     settle(&job, true);
 
-    let spawned = Command::new(bin)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(error) => {
-            job.status = JobStatus::Error;
-            job.error = Some(if error.kind() == std::io::ErrorKind::NotFound {
-                "yt-dlp is not installed or not on PATH.".to_string()
-            } else {
-                error.to_string()
-            });
-            settle(&job, true);
-            return;
+    let ended = spawn::stream(bin, &args, JOB_TIMEOUT, &mut |line| {
+        if let Some(what) = handle_line(&mut job, line) {
+            settle(&job, what == Settle::TellAndSave);
         }
-    };
-
-    let draining = child.stderr.take().map(|pipe| {
-        std::thread::spawn(move || {
-            let mut held = String::new();
-            let mut reader = BufReader::new(pipe);
-            let mut line = String::new();
-            while reader.read_line(&mut line).unwrap_or(0) > 0 {
-                held.push_str(&line);
-                line.clear();
-            }
-            held
-        })
     });
 
-    if let Some(stdout) = child.stdout.take() {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(what) = handle_line(&mut job, &line) {
-                settle(&job, what == Settle::TellAndSave);
-            }
+    let failure = match ended {
+        Ended::Exited { ok: true, .. } => None,
+        Ended::Exited { stderr, .. } => {
+            Some(first_useful_line(&stderr).unwrap_or_else(|| "The download failed.".to_string()))
         }
+        Ended::Missing => Some(format!("{name} is not installed or not on PATH.")),
+        Ended::Failed(error) => Some(error.to_string()),
+        // Left as it was recorded, which the next launch reads back as an
+        // interrupted download.
+        Ended::Stopped => return,
+    };
+    if let Some(why) = failure {
+        fail(&mut job, why);
+        return;
     }
 
-    let ok = child.wait().map(|status| status.success()).unwrap_or(false);
-    let stderr = draining
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-
-    if !ok {
-        job.status = JobStatus::Error;
-        job.error =
-            Some(first_useful_line(&stderr).unwrap_or_else(|| "The download failed.".to_string()));
-        settle(&job, true);
-        return;
+    if bundling {
+        job.status = JobStatus::Processing;
+        settle(&job, false);
+        let target = dir.join(format!("{}.zip", safe_filename(&job.title, "items")));
+        if bundle(&items_dir, &target).is_err() {
+            let _ = std::fs::remove_file(&target);
+            fail(
+                &mut job,
+                "The items downloaded but could not be bundled into a zip.".to_string(),
+            );
+            return;
+        }
     }
 
     let produced = largest_file_in(&dir).ok().flatten();
     let Some((path, size)) = produced else {
-        job.status = JobStatus::Error;
-        job.error = Some("yt-dlp finished but produced no file.".to_string());
-        settle(&job, true);
+        fail(&mut job, format!("{name} finished but produced no file."));
         return;
     };
 
@@ -1280,6 +1322,21 @@ pub fn execute(
     job.eta = None;
     job.status = JobStatus::Done;
     settle(&job, true);
+}
+
+/// Packs a folder of items into one archive, as a plain list of files rather
+/// than a nest of folders no one asked for.
+fn bundle(from: &Path, target: &Path) -> std::io::Result<()> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(from)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| is_file(path))
+        .collect();
+    if files.is_empty() {
+        return Err(std::io::Error::other("there was nothing to bundle"));
+    }
+    files.sort();
+    write_stored_zip(target, &files)
 }
 
 /// What a new job starts as.
@@ -1332,14 +1389,20 @@ pub fn create_job(jobs: &Jobs, roots: &Roots, asked: Asked, now: i64) -> Job {
 
 /// Removes the job and everything it wrote.
 pub fn delete_job(jobs: &Jobs, root: &Path, id: &str) -> bool {
-    let Some(job) = jobs.get(id) else {
-        return false;
-    };
-    if matches!(job.status, JobStatus::Downloading | JobStatus::Processing) {
+    if !jobs.remove_idle(id) {
         return false;
     }
-    jobs.remove(id);
     let _ = std::fs::remove_dir_all(job_dir(root, id));
     persist(jobs, root);
     true
+}
+
+/// Opens the folder a finished file sits in, with the file selected. The path
+/// comes from the registry rather than the request, and is still checked.
+pub fn reveal_job(jobs: &Jobs, root: &Path, platform: &str, id: &str) -> bool {
+    jobs.get(id)
+        .and_then(|job| job.file_path)
+        .and_then(|path| inside_root(Path::new(&path), root))
+        .filter(|path| is_file(path))
+        .is_some_and(|path| reveal_on_disk(platform, &path))
 }

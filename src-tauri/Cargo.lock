@@ -3530,6 +3530,7 @@ dependencies = [
  "axum",
  "base64 0.21.7",
  "flate2",
+ "futures-util",
  "indexmap 2.14.2",
  "librqbit",
  "regex",

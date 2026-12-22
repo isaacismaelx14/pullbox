@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -306,7 +306,7 @@ impl Sessions {
         let dir = std::env::temp_dir().join("pullbox-hls").join(&id);
         std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
 
-        let child = Command::new(ffmpeg)
+        let child = crate::spawn::command(ffmpeg)
             .args(hls_args(file_path, video_bitrate_kbps, &dir))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

@@ -369,7 +369,7 @@ pub fn reveal_on_disk(platform: &str, target: &Path) -> bool {
         _ => ("xdg-open", vec![target.parent().unwrap_or(target).into()]),
     };
 
-    let Ok(mut child) = std::process::Command::new(bin).args(&args).spawn() else {
+    let Ok(mut child) = crate::spawn::command(bin).args(&args).spawn() else {
         return false;
     };
     // All this can honestly report is that the thing was launched. What it did

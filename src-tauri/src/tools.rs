@@ -25,7 +25,7 @@
 use crate::tool_sources::{self, Tool};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 pub const TOOLS: [Tool; 3] = [Tool::YtDlp, Tool::Ffmpeg, Tool::Ffprobe];
@@ -232,7 +232,7 @@ pub fn resolve_tool(tool: Tool) -> String {
 /// kilobytes at most, well inside the pipe, so there is nothing here to
 /// deadlock against.
 fn probe_version(command: &str, flag: &str) -> Option<String> {
-    let mut child = Command::new(command)
+    let mut child = crate::spawn::command(command)
         .arg(flag)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -284,7 +284,22 @@ pub fn tool_state(tool: Tool) -> ToolState {
 }
 
 pub fn tool_states() -> Vec<ToolState> {
-    TOOLS.into_iter().map(tool_state).collect()
+    // Asked at once: each answer costs a process starting up, and yt-dlp's
+    // alone is most of a second. The first screen waits on all three.
+    std::thread::scope(|scope| {
+        let asking: Vec<_> = TOOLS
+            .into_iter()
+            .map(|tool| scope.spawn(move || tool_state(tool)))
+            .collect();
+        asking
+            .into_iter()
+            .map(|asked| {
+                asked
+                    .join()
+                    .expect("asking a tool its version does not panic")
+            })
+            .collect()
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]

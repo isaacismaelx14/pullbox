@@ -11,18 +11,18 @@
 //! module.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::compress_presets::{Analysis, is_height_cap, is_percent};
+use crate::compress_presets::{Analysis, default_percent, is_height_cap, is_percent};
 use crate::js::js_round;
-use crate::spawn::{self, Outcome};
+use crate::playback::inside_root;
+use crate::spawn::{self, Ended, Outcome};
+use crate::torrent_files::reveal_on_disk;
 use crate::validate::safe_filename;
 use crate::video_encoder::{Codec, VideoEncoder};
 
@@ -32,8 +32,8 @@ pub const MAX_UPLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Where the one-frame encoder probe and the encode itself part company: a
-/// probe is cheap enough to wait out, an encode is not, so the encode is
-/// spawned by hand to read its progress as it goes.
+/// probe is cheap enough to wait out, an encode is not, so its progress is read
+/// as it goes.
 const ENCODE_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
 
 pub const INDEX_NAME: &str = "index.json";
@@ -132,6 +132,9 @@ pub fn to_compress_view(job: &CompressJob) -> CompressJobView {
 #[derive(Default)]
 pub struct Jobs {
     held: Mutex<HashMap<String, CompressJob>>,
+    /// One writer of the index at a time: a request and the encode in flight
+    /// would otherwise share its temporary file.
+    saving: Mutex<()>,
 }
 
 impl Jobs {
@@ -151,6 +154,41 @@ impl Jobs {
 
     pub fn put(&self, job: CompressJob) {
         self.locked().insert(job.id.clone(), job);
+    }
+
+    /// Puts a file in line to be encoded, unless it already is. One step, so two
+    /// requests arriving together cannot both start it.
+    pub fn enqueue(&self, id: &str, settings: CompressSettings) -> Option<CompressJobView> {
+        let mut held = self.locked();
+        let job = held.get_mut(id)?;
+        if job.status == CompressStatus::Encoding {
+            return None;
+        }
+        job.settings = Some(settings);
+        job.status = CompressStatus::Encoding;
+        job.percent = Some(0.0);
+        job.error = None;
+        job.not_smaller = false;
+        job.output_path = None;
+        job.output_name = None;
+        job.output_size = None;
+        Some(to_compress_view(job))
+    }
+
+    fn remove_idle(&self, id: &str) -> bool {
+        let mut held = self.locked();
+        match held.get(id) {
+            Some(job)
+                if !matches!(
+                    job.status,
+                    CompressStatus::Encoding | CompressStatus::Analyzing
+                ) =>
+            {
+                held.remove(id);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Newest first, which is the order someone compressing a handful of files
@@ -177,6 +215,10 @@ fn index_file(root: &Path) -> PathBuf {
 /// path saves at all, in either language, so what the debounce coalesces is a
 /// handful of calls rather than a hundred.
 pub fn persist(jobs: &Jobs, root: &Path) {
+    let _saving = jobs
+        .saving
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let held: Vec<CompressJob> = {
         let locked = jobs.locked();
         locked.values().cloned().collect()
@@ -355,6 +397,114 @@ pub fn analyze(ffprobe: &str, file_path: &Path, size_bytes: i64) -> Result<Analy
         audio_codec: audio.and_then(|stream| text_of(stream.get("codec_name"))),
         audio_bitrate: audio.and_then(|stream| number_or_null(stream.get("bit_rate"))),
     })
+}
+
+/* -------------------------------------------------------------------------- */
+/* Receiving                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/// Extensions ffmpeg can be handed without a fight.
+const VIDEO_EXTENSIONS: [&str; 14] = [
+    "mp4", "mov", "m4v", "mkv", "webm", "avi", "mpg", "mpeg", "ts", "m2ts", "wmv", "flv", "3gp",
+    "ogv",
+];
+
+fn extension_of_type(content_type: &str) -> Option<&'static str> {
+    Some(match content_type {
+        "video/mp4" => "mp4",
+        "video/quicktime" => "mov",
+        "video/x-matroska" => "mkv",
+        "video/webm" => "webm",
+        "video/x-msvideo" => "avi",
+        "video/mpeg" => "mpeg",
+        "video/mp2t" => "ts",
+        "video/x-ms-wmv" => "wmv",
+        "video/x-flv" => "flv",
+        "video/3gpp" => "3gp",
+        "video/ogg" => "ogv",
+        _ => return None,
+    })
+}
+
+/// Where an upload is written, before anything is known about it.
+///
+/// Dropping it takes the folder away again, so a transfer that is cut short, or
+/// a file that turns out not to be a video, leaves nothing behind whichever way
+/// the request ended. Nobody ever saw that file listed, so this destroys
+/// nothing of theirs.
+pub struct Upload {
+    id: String,
+    dir: PathBuf,
+    file_name: String,
+    pub input_path: PathBuf,
+    kept: bool,
+}
+
+impl Drop for Upload {
+    fn drop(&mut self) {
+        if !self.kept {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+pub fn begin_upload(root: &Path, file_name: &str, content_type: &str) -> std::io::Result<Upload> {
+    let file_name = safe_filename(file_name, "video");
+    let given = Path::new(&file_name)
+        .extension()
+        .map(|found| found.to_string_lossy().to_lowercase())
+        .filter(|found| VIDEO_EXTENSIONS.contains(&found.as_str()));
+    let extension =
+        given.unwrap_or_else(|| extension_of_type(content_type).unwrap_or("mp4").to_string());
+
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = root.join(&id);
+    std::fs::create_dir_all(&dir)?;
+    Ok(Upload {
+        input_path: dir.join(format!("input.{extension}")),
+        id,
+        dir,
+        file_name,
+        kept: false,
+    })
+}
+
+/// Probes what landed and takes it into the registry, ready to be encoded.
+pub fn finish_upload(
+    jobs: &Jobs,
+    root: &Path,
+    ffprobe: &str,
+    mut upload: Upload,
+    bytes: i64,
+    now: i64,
+) -> Result<CompressJobView, String> {
+    let analysis = analyze(ffprobe, &upload.input_path, bytes)?;
+    let job = CompressJob {
+        id: upload.id.clone(),
+        file_name: upload.file_name.clone(),
+        status: CompressStatus::Ready,
+        percent: None,
+        error: None,
+        settings: Some(CompressSettings {
+            percent: default_percent(&analysis.codec),
+            height_cap: None,
+            trim: None,
+        }),
+        analysis: Some(analysis),
+        input_path: upload.input_path.clone(),
+        input_size: bytes,
+        output_path: None,
+        output_name: None,
+        output_size: None,
+        not_smaller: false,
+        created_at: now,
+    };
+    upload.kept = true;
+
+    let view = to_compress_view(&job);
+    jobs.put(job);
+    persist(jobs, root);
+    Ok(view)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -643,73 +793,28 @@ pub fn encode(
         None => analysis.duration,
     };
 
-    let spawned = Command::new(ffmpeg)
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(error) => {
-            job.status = CompressStatus::Error;
-            job.error = Some(if error.kind() == std::io::ErrorKind::NotFound {
-                "ffmpeg is not installed or not on PATH.".to_string()
-            } else {
-                error.to_string()
-            });
-            job.percent = None;
-            settle(&mut job, jobs);
-            return;
+    let ended = spawn::stream(ffmpeg, &args, ENCODE_TIMEOUT, &mut |line| {
+        if let Some(next) = progress_of(line, span, job.percent) {
+            job.percent = Some(next);
+            jobs.put(job.clone());
+            on_change(&to_compress_view(&job));
         }
-    };
-
-    let stderr = child.stderr.take().map(|pipe| {
-        std::thread::spawn(move || {
-            let mut held = String::new();
-            let mut reader = BufReader::new(pipe);
-            let mut line = String::new();
-            while reader.read_line(&mut line).unwrap_or(0) > 0 {
-                held.push_str(&line);
-                line.clear();
-            }
-            held
-        })
     });
 
-    if let Some(stdout) = child.stdout.take() {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(next) = progress_of(&line, span, job.percent) {
-                job.percent = Some(next);
-                jobs.put(job.clone());
-                on_change(&to_compress_view(&job));
-            }
-        }
-    }
-
-    let deadline = std::time::Instant::now() + ENCODE_TIMEOUT;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                break None;
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => break None,
-        }
-    };
-
-    let stderr = stderr
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-
-    if !status.is_some_and(|status| status.success()) {
-        job.status = CompressStatus::Error;
-        job.error = Some(
+    let failure = match ended {
+        Ended::Exited { ok: true, .. } => None,
+        Ended::Exited { stderr, .. } => Some(
             first_useful_line(&stderr).unwrap_or_else(|| "The compression failed.".to_string()),
-        );
+        ),
+        Ended::Missing => Some("ffmpeg is not installed or not on PATH.".to_string()),
+        Ended::Failed(error) => Some(error.to_string()),
+        // Left as it was recorded, which the next launch reads back as an
+        // interrupted encode.
+        Ended::Stopped => return,
+    };
+    if let Some(why) = failure {
+        job.status = CompressStatus::Error;
+        job.error = Some(why);
         job.percent = None;
         // A half-written output is not a result. It is also a file this process
         // created moments ago, never anything the user put there.
@@ -735,4 +840,27 @@ pub fn encode(
     job.percent = Some(100.0);
     job.status = CompressStatus::Done;
     settle(&mut job, jobs);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Actions                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/// Removes the job and the files it holds. Only ever on an explicit request.
+pub fn delete_job(jobs: &Jobs, root: &Path, id: &str) -> bool {
+    if !jobs.remove_idle(id) {
+        return false;
+    }
+    let _ = std::fs::remove_dir_all(root.join(id));
+    persist(jobs, root);
+    true
+}
+
+/// Opens the folder the result sits in, with the result selected.
+pub fn reveal_job(jobs: &Jobs, root: &Path, platform: &str, id: &str) -> bool {
+    jobs.get(id)
+        .and_then(|job| job.output_path)
+        .and_then(|path| inside_root(&path, root))
+        .filter(|path| is_file(path))
+        .is_some_and(|path| reveal_on_disk(platform, &path))
 }

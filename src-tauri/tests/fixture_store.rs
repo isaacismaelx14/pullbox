@@ -19,7 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// A generated row, in whichever of the two shapes the store holds. Mirrors
-/// the same helper in store.test.mjs.
+/// the harness that cut the fixtures.
 fn row(shape: &str, index: usize, at: i64) -> Value {
     if shape == "entry" {
         return json!({

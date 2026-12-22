@@ -175,7 +175,12 @@ fn walk(
             jobs::load(&jobs, roots, NOW);
             let seen: RefCell<Vec<Value>> = RefCell::new(Vec::new());
             let created = jobs::create_job(&jobs, roots, asked_of(&spec["job"]), NOW);
-            jobs::execute(&jobs, roots, bin, cookies, &created.id, &|view| {
+            let tools = jobs::Tools {
+                ytdlp: bin,
+                gallery: "gallery-dl",
+                cookies,
+            };
+            jobs::execute(&jobs, roots, &tools, &created.id, &|view| {
                 // The rates belong in the stream: clearing them when the
                 // transfer ends is a decision a record without them hides.
                 seen.borrow_mut().push(json!({

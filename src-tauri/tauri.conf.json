@@ -4,7 +4,10 @@
   "version": "../package.json",
   "identifier": "dev.pullbox.desktop",
   "build": {
-    "frontendDist": "./shell"
+    "beforeDevCommand": "pnpm ui:dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm ui:build",
+    "frontendDist": "../dist"
   },
   "app": {
     "windows": [],
@@ -22,7 +25,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["resources/server", "resources/node*"],
     "macOS": {
       "signingIdentity": "-"
     },

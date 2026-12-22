@@ -894,9 +894,9 @@ pub fn describe_track(
 /// Always an argument array, never a command string, and every call here puts
 /// the file path last so a name starting with a dash cannot read as a flag.
 fn run(bin: &str, args: &[String], timeout: Duration) -> Result<Vec<u8>, String> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
-    let spawned = Command::new(bin)
+    let spawned = crate::spawn::command(bin)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -1,14 +1,10 @@
 [package]
 name = "pullbox"
 version = "0.3.1"
-description = "Desktop shell for the Pullbox web app"
+description = "Local media downloads, compression and torrents"
 authors = ["Isaac"]
 edition = "2024"
 rust-version = "1.92"
-# The crate also builds `torrentd`, a standalone runner for the torrent engine
-# used during development. Without this, Tauri cannot tell which of the two
-# binaries is the app and refuses to bundle.
-default-run = "pullbox"
 
 [lib]
 name = "pullbox_lib"
@@ -24,6 +20,8 @@ anyhow = "1.0"
 indexmap = { version = "2", features = ["serde"] }
 # Raw inflate for the zip reader. Already in the lock by way of tauri.
 flate2 = "1.1"
+# The streams a response body is made of. Already in the lock by way of axum.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 axum = { version = "0.8", default-features = false, features = [
   "http1",
   "json",
@@ -53,6 +51,8 @@ tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-updater = "2.14.1"
 tokio = { version = "1", features = [
+  "fs",
+  "io-util",
   "macros",
   "net",
   "rt-multi-thread",
