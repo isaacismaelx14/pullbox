@@ -76,11 +76,11 @@ fn build(spec: &Value, root: &Path) {
             std::fs::write(&target, "x".repeat(bytes)).expect("a file");
         }
     }
+    #[cfg(unix)]
     if let Some(map) = spec["symlinks"].as_object() {
         for (spelled, target) in map {
             let link = tidy(root, spelled);
             std::fs::create_dir_all(link.parent().expect("a parent")).expect("the folders");
-            #[cfg(unix)]
             std::os::unix::fs::symlink(tidy(root, target.as_str().unwrap()), &link)
                 .expect("a symlink");
         }
