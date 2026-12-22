@@ -71,4 +71,5 @@ jobs:
           workspaces: src-tauri
 
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # One failing file does not hide what the others would say.
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
