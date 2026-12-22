@@ -25,7 +25,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::hls::Sessions;
+use crate::hls::{FIRST_SEGMENT, Missing, Session, Sessions, Source};
 use crate::spawn::{self, Outcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -470,44 +470,23 @@ pub fn direct(file_path: &Path, range_header: Option<&str>) -> Answer {
 /* -------------------------------------------------------------------------- */
 
 /// Serves a file the webview cannot play as it is, out of an HLS session.
-///
-/// The playlist and the segments both come from the same session, which is
-/// started on the first request and reused by every one after it — the player
-/// re-reads the playlist as it grows, and a session per poll would mean an
-/// encoder per poll.
-pub fn transcode(
-    sessions: &Sessions,
-    ffmpeg: &str,
-    file_path: &Path,
-    plan: &PlaybackPlan,
-    asked: &Asked<'_>,
-    now: &dyn Fn() -> i64,
-) -> Answer {
-    // 6000 is the ceiling this app writes at, and the answer when a plan
-    // arrived without one. No plan this module makes for the re-encoding path
-    // does, which is why nothing can hold that number to anything.
-    let kbps = plan.video_bitrate_kbps.unwrap_or(6000);
-
-    let session = match sessions.ensure(ffmpeg, file_path, kbps, now) {
-        Ok(session) => session,
+pub fn transcode(session: &Session, asked: &Asked<'_>, now: &dyn Fn() -> i64) -> Answer {
+    // The first segment is made before the playlist is handed over, so a file
+    // that cannot be converted is refused here instead of halfway into a play.
+    let made = session.segment(asked.segment.unwrap_or(FIRST_SEGMENT), now);
+    match made {
         Err(why) => {
-            return Answer {
-                status: 500,
-                headers: headers(&[("content-type", TEXT.to_string())]),
-                body: Body::Text(why),
+            let (status, text) = match why {
+                Missing::NotThere => (404, "No such segment.".to_string()),
+                Missing::Failed(text) => (500, text),
             };
+            Answer {
+                status,
+                headers: headers(&[("content-type", TEXT.to_string())]),
+                body: Body::Text(text),
+            }
         }
-    };
-
-    if let Some(name) = asked.segment {
-        let Some(bytes) = session.read_segment(name, now()) else {
-            return Answer {
-                status: 404,
-                headers: headers(&[("content-type", TEXT.to_string())]),
-                body: Body::Text("No such segment.".to_string()),
-            };
-        };
-        return Answer {
+        Ok(bytes) if asked.segment.is_some() => Answer {
             status: 200,
             headers: headers(&[
                 ("cache-control", "no-store".to_string()),
@@ -515,25 +494,17 @@ pub fn transcode(
                 ("content-type", "video/mp2t".to_string()),
             ]),
             body: Body::Bytes(bytes),
-        };
-    }
-
-    let Some(playlist) = session.read_playlist(asked.stream_path, now()) else {
-        return Answer {
-            status: 500,
-            headers: headers(&[("content-type", TEXT.to_string())]),
-            body: Body::Text("Could not convert that file.".to_string()),
-        };
-    };
-    Answer {
-        status: 200,
-        headers: headers(&[
-            // The playlist grows while the encode runs, so a cached copy would
-            // freeze playback at whatever length it had on the first request.
-            ("cache-control", "no-store".to_string()),
-            ("content-type", "application/vnd.apple.mpegurl".to_string()),
-        ]),
-        body: Body::Text(playlist),
+        },
+        Ok(_) => Answer {
+            status: 200,
+            headers: headers(&[
+                // Without a known length the playlist grows as the encode runs,
+                // and a cached copy would freeze playback where it stood.
+                ("cache-control", "no-store".to_string()),
+                ("content-type", "application/vnd.apple.mpegurl".to_string()),
+            ]),
+            body: Body::Text(session.playlist(asked.stream_path)),
+        },
     }
 }
 
@@ -550,9 +521,22 @@ pub fn answer(
     asked: &Asked<'_>,
     now: &dyn Fn() -> i64,
 ) -> Answer {
+    // A film is hundreds of segments, and one plan is enough for all of them.
+    if let Some(session) = sessions.playing(file_path) {
+        return transcode(&session, asked, now);
+    }
     let plan = plan_playback(ffprobe, file_path);
     match plan.mode {
         PlaybackMode::Direct => direct(file_path, asked.range),
-        PlaybackMode::Transcode => transcode(sessions, ffmpeg, file_path, &plan, asked, now),
+        PlaybackMode::Transcode => {
+            let source = Source {
+                ffmpeg: ffmpeg.to_string(),
+                file_path: file_path.to_path_buf(),
+                // 6000 is the ceiling this app writes at.
+                video_bitrate_kbps: plan.video_bitrate_kbps.unwrap_or(6000),
+                duration: plan.duration,
+            };
+            transcode(&sessions.open(source, now()), asked, now)
+        }
     }
 }

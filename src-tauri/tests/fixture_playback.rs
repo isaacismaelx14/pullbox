@@ -12,12 +12,11 @@
 
 use std::path::{Path, PathBuf};
 
-use pullbox_lib::hls::Sessions;
-use pullbox_lib::playback::{self, Asked, Body, ByteRange};
+use pullbox_lib::playback::{self, Body, ByteRange};
 use serde_json::{Value, json};
 
 mod common;
-use common::{whole_numbers, write_ffmpeg_stub, write_stub};
+use common::{whole_numbers, write_stub};
 
 fn tidy(root: &Path, spelled: &str) -> PathBuf {
     PathBuf::from(spelled.replace("{{root}}", &root.to_string_lossy()))
@@ -113,41 +112,6 @@ fn matches_the_typescript_fixtures() {
             "plan" => {
                 let file = tidy(&root, spec["file"].as_str().expect("a file"));
                 json!({ "plan": playback::plan_playback(&ffprobe, &file) })
-            }
-            "transcode" => {
-                let file = tidy(&root, spec["file"].as_str().expect("a file"));
-                let encoder = root.join("ffmpeg");
-                write_ffmpeg_stub(&encoder, spec.get("ffmpeg"));
-                let runs = root.join("runs");
-                std::fs::create_dir_all(&runs).expect("the run folder");
-                // The module asks the environment where to put its session
-                // folders, and this is the one honest way to answer per
-                // scenario. The stub claims its run number under STUB_RUNS,
-                // which nothing here counts.
-                unsafe {
-                    std::env::set_var("TMPDIR", &root);
-                    std::env::set_var("STUB_RUNS", &runs);
-                }
-
-                let sessions = Sessions::new();
-                let asked = Asked {
-                    range: header,
-                    segment: spec["segment"].as_str(),
-                    stream_path: "/stream",
-                };
-                // Through the entry point, as the TypeScript goes: the plan and
-                // the dispatch on it are part of what is being pinned.
-                let answer = playback::answer(
-                    &sessions,
-                    &ffprobe,
-                    &encoder.to_string_lossy(),
-                    &file,
-                    &asked,
-                    &|| 1_700_000_000_000,
-                );
-                let rendered = rendered(&answer, &file);
-                sessions.destroy_all();
-                rendered
             }
             "direct" => {
                 let file = tidy(&root, spec["file"].as_str().expect("a file"));

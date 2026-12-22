@@ -7,137 +7,208 @@
 //! played it only because Chromium is lenient about this.
 //!
 //! HLS sidesteps the problem instead of fighting it. Each segment is a small,
-//! complete file on disk that ranges fine, the playlist grows as segments are
-//! written, and WebKit plays HLS natively with no media-source shim. Playback
-//! starts about two seconds in rather than after the whole file is converted.
+//! complete file on disk that ranges fine, and WebKit plays HLS natively with
+//! no media-source shim.
 //!
-//! The sessions belong to whoever holds this struct, where the TypeScript
-//! keeps them on `globalThis`. That is not a shape worth copying: it is there
-//! because a dev-server reload re-evaluates the module and a second registry
-//! would orphan every encoder the first one started, and nothing re-evaluates
-//! a Rust module.
-//!
-//! The clock arrives as an argument for the same reason it does elsewhere
-//! here: every scenario runs in a thread of one process, so there is no clock
-//! to move that would not be moved for everybody.
+//! The playlist names the whole film from the start, before most of it has
+//! been converted, so the player knows its length and can go anywhere in it.
+//! Every segment covers the same stretch of time whichever encoder writes it,
+//! which is what makes that promise one that can be kept: a segment nobody is
+//! about to reach is made by starting an encoder right there.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use regex::Regex;
 use uuid::Uuid;
 
-/// Segment length, which is also the playlist's TARGETDURATION and therefore
-/// the client's reload interval. A growing playlist is re-read on that cadence
-/// and the player holds several segments before it starts, so startup is paced
-/// by this number far more than by how fast ffmpeg runs: the encoder reaches a
-/// playable playlist in about a second either way. Four seconds made that wait
-/// several times longer than the work behind it.
-const SEGMENT_SECONDS: u32 = 2;
+/// Short, because after a jump nothing plays until one whole segment exists.
+const SEGMENT_SECONDS: usize = 2;
+
+/// Too little to be sure of holding a frame, so it is left out of the count.
+const SLIVER_SECONDS: f64 = 0.1;
+
+/// How many segments past the one being written are still worth waiting for.
+/// Beyond that, starting an encoder there is the quicker way.
+const WORTH_WAITING_FOR: usize = 4;
 
 /// Nothing has asked for this session in this long, so stop encoding it.
 const IDLE_MS: i64 = 5 * 60_000;
 
 /// Giving up is better than a request that hangs until the client times out.
-const FIRST_SEGMENT_TIMEOUT_MS: i64 = 60_000;
-const POLL: Duration = Duration::from_millis(150);
+const SEGMENT_TIMEOUT_MS: i64 = 60_000;
+const POLL: Duration = Duration::from_millis(50);
 
-/// Exactly what `-hls_segment_filename` below produces, and nothing else.
 static SEGMENT_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^seg\d{5}\.ts$").expect("SEGMENT_NAME is a valid pattern"));
+    LazyLock::new(|| Regex::new(r"^seg(\d{5})\.ts$").expect("SEGMENT_NAME is a valid pattern"));
 
-/// A playlist that is still growing reads as a live broadcast, which a player
-/// joins at its latest moment. This is a film, so it says where to begin.
-const FROM_THE_START: &str = "#EXT-X-START:TIME-OFFSET=0";
+pub const FIRST_SEGMENT: &str = "seg00000.ts";
 
-pub const PLAYLIST_NAME: &str = "index.m3u8";
+/// Where an encoder writes down each segment once it is complete.
+const DONE: &str = "done";
 
-pub fn is_segment_name(name: &str) -> bool {
-    SEGMENT_NAME.is_match(name)
+fn segment_name(index: usize) -> String {
+    format!("seg{index:05}.ts")
 }
 
-fn joined(dir: &Path, name: &str) -> String {
-    dir.join(name).to_string_lossy().into_owned()
+/// Which segment a name is for. The name comes off the wire, and one of any
+/// other shape is nobody's.
+fn segment_index(name: &str) -> Option<usize> {
+    SEGMENT_NAME.captures(name)?[1].parse().ok()
 }
 
-pub fn hls_args(file_path: &Path, video_bitrate_kbps: i64, dir: &Path) -> Vec<String> {
-    [
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        &file_path.to_string_lossy(),
-        "-c:v",
-        "h264_videotoolbox",
-        "-b:v",
-        &format!("{video_bitrate_kbps}k"),
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-f",
-        "hls",
-        "-hls_time",
-        &SEGMENT_SECONDS.to_string(),
-        // `event`, not `vod`: the playlist is readable while it is still
-        // growing, and segments are never dropped, so the player can seek back
-        // over everything written so far.
-        "-hls_playlist_type",
-        "event",
-        "-hls_list_size",
-        "0",
-        "-hls_flags",
-        "independent_segments",
-        "-hls_segment_filename",
-        &joined(dir, "seg%05d.ts"),
-        &joined(dir, PLAYLIST_NAME),
-    ]
-    .iter()
-    .map(|part| (*part).to_string())
-    .collect()
+/// The video to convert, and what is known about it.
+#[derive(Debug, Clone)]
+pub struct Source {
+    pub ffmpeg: String,
+    pub file_path: PathBuf,
+    pub video_bitrate_kbps: i64,
+    /// Seconds, or None when the container would not say.
+    pub duration: Option<f64>,
+}
+
+impl Source {
+    fn segments(&self) -> Option<usize> {
+        let seconds = self.duration.filter(|held| *held > 0.0)?;
+        let whole = (seconds - SLIVER_SECONDS) / SEGMENT_SECONDS as f64;
+        Some((whole.ceil() as usize).max(1))
+    }
+
+    /// What makes segments `start` up to, and not including, `stop`.
+    fn args(&self, start: usize, stop: Option<usize>, dir: &Path) -> Vec<String> {
+        let from = start * SEGMENT_SECONDS;
+        let in_dir = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let mut args: Vec<String> = Vec::new();
+        let mut add = |parts: &[&str]| args.extend(parts.iter().map(|part| (*part).to_string()));
+
+        add(&["-nostdin", "-hide_banner", "-loglevel", "error"]);
+        if from > 0 {
+            add(&["-ss", &from.to_string()]);
+        }
+        add(&["-i", &self.file_path.to_string_lossy()]);
+        // The capital leaves out a cover, which is a video stream too.
+        add(&["-map", "0:V:0?", "-map", "0:a:0?"]);
+
+        if let Some(duration) = self.duration {
+            let until = stop
+                .map(|stop| (stop * SEGMENT_SECONDS) as f64)
+                .filter(|until| *until < duration)
+                .unwrap_or(duration);
+            add(&["-t", &format!("{:.3}", until - from as f64)]);
+            // The picture often ends before the sound. Holding the last frame
+            // is what makes the final segments the playlist promised exist.
+            add(&["-vf", "tpad=stop=-1:stop_mode=clone"]);
+        }
+
+        let kbps = format!("{}k", self.video_bitrate_kbps);
+        add(&[
+            "-fps_mode",
+            "cfr",
+            "-c:v",
+            "h264_videotoolbox",
+            "-b:v",
+            &kbps,
+        ]);
+        // A segment can only begin on a keyframe, so there is one at the start
+        // of each and none in between.
+        let keyframes = format!("expr:gte(t,n_forced*{SEGMENT_SECONDS})");
+        add(&["-g", "9999", "-force_key_frames", &keyframes]);
+        add(&["-c:a", "aac", "-b:a", "128k"]);
+
+        add(&["-f", "segment", "-segment_format", "mpegts"]);
+        // Half a frame early is still the same keyframe.
+        add(&["-segment_time", &SEGMENT_SECONDS.to_string()]);
+        add(&["-segment_time_delta", "0.05"]);
+        // Both keep this encoder's segments where they belong in the film.
+        add(&["-initial_offset", &from.to_string()]);
+        add(&["-segment_start_number", &start.to_string()]);
+        add(&["-segment_list", &in_dir(DONE), "-segment_list_type", "flat"]);
+        add(&[&in_dir("seg%05d.ts")]);
+        args
+    }
 }
 
 /* -------------------------------------------------------------------------- */
 /* A session                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/// One encoder, and the unbroken stretch of segments it has written.
+struct Run {
+    start: usize,
+    /// The first segment it leaves to an encoder that got there before it.
+    stop: Option<usize>,
+    dir: PathBuf,
+    child: Child,
+}
+
+enum Encoder {
+    Working,
+    Finished,
+    Failed,
+}
+
+impl Run {
+    /// The segment it is working on, everything before which is complete.
+    fn reached(&self) -> usize {
+        let done = std::fs::read_to_string(self.dir.join(DONE)).unwrap_or_default();
+        self.start
+            + done
+                .lines()
+                .filter(|line| segment_index(line).is_some())
+                .count()
+    }
+
+    fn encoder(&mut self) -> Encoder {
+        match self.child.try_wait() {
+            Ok(None) => Encoder::Working,
+            Ok(Some(status)) if status.success() => Encoder::Finished,
+            _ => Encoder::Failed,
+        }
+    }
+
+    /// Whether it gets to this segment, however long that takes.
+    fn heads_for(&self, index: usize) -> bool {
+        index >= self.start && self.stop.is_none_or(|stop| index < stop)
+    }
+
+    fn end(&mut self) {
+        let _ = self.child.kill();
+        // Reaped here rather than left behind: a killed child that nobody
+        // waits for stays in the process table.
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Default)]
+struct Runs {
+    /// Only the last one can still be working.
+    list: Vec<Run>,
+    started: usize,
+    over: bool,
+}
+
+/// Why there is no segment to hand over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Missing {
+    /// It is not part of the film, or nobody is making it any more.
+    NotThere,
+    /// It could not be made, and why.
+    Failed(String),
+}
+
 pub struct Session {
     pub id: String,
     pub dir: PathBuf,
-    pub file_path: PathBuf,
-    child: Mutex<Child>,
+    pub source: Source,
+    runs: Mutex<Runs>,
     last_access: AtomicI64,
 }
 
 impl Session {
-    /// Whether the encoder is gone and left badly.
-    ///
-    /// Asked of the process rather than remembered from a callback, which is
-    /// the same answer by a shorter route: a clean exit means the whole file is
-    /// segmented and the session stays usable, so only a bad one counts.
-    pub fn failed(&self) -> bool {
-        let Ok(mut child) = self.child.lock() else {
-            return true;
-        };
-        matches!(child.try_wait(), Ok(Some(status)) if !status.success())
-    }
-
-    /// Whether the encoder has stopped, however it went.
-    ///
-    /// Not the same question as `failed`: a clean exit means the whole file is
-    /// segmented, and that session is the most playable one there is.
-    pub fn finished(&self) -> bool {
-        let Ok(mut child) = self.child.lock() else {
-            return true;
-        };
-        matches!(child.try_wait(), Ok(Some(_)))
-    }
-
     pub fn last_access(&self) -> i64 {
         self.last_access.load(Ordering::Relaxed)
     }
@@ -146,72 +217,184 @@ impl Session {
         self.last_access.store(now, Ordering::Relaxed);
     }
 
-    /// The playlist only names a segment once that segment is complete on disk.
-    fn names_a_segment(&self) -> bool {
-        std::fs::read_to_string(self.dir.join(PLAYLIST_NAME)).is_ok_and(|text| text.contains(".ts"))
+    fn runs(&self) -> MutexGuard<'_, Runs> {
+        self.runs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Segment lines are bare filenames on disk, which would resolve against
-    /// the route's own directory and miss. They are rewritten to the query form
-    /// the stream route answers.
-    pub fn read_playlist(&self, stream_path: &str, now: i64) -> Option<String> {
-        self.touch(now);
-        let text = std::fs::read_to_string(self.dir.join(PLAYLIST_NAME)).ok()?;
-        Some(
-            text.split('\n')
-                .map(|line| {
-                    let name = line.trim();
-                    if is_segment_name(name) {
-                        format!("{stream_path}?seg={}", encoded(name))
-                    } else if name == "#EXTM3U" {
-                        format!("{line}\n{FROM_THE_START}")
-                    } else {
-                        line.to_string()
+    /// The whole film, named before it exists. Without a length only what has
+    /// been converted can be named, and the player comes back for the rest.
+    pub fn playlist(&self, stream_path: &str) -> String {
+        let (kind, count, complete) = match self.source.segments() {
+            Some(count) => ("VOD", count, true),
+            None => {
+                let mut runs = self.runs();
+                let first = runs.list.iter_mut().find(|run| run.start == 0);
+                let complete = first.map_or((0, false), |run| {
+                    // Asked first, so that a last segment is never left out of
+                    // a list that says it is the end.
+                    let finished = matches!(run.encoder(), Encoder::Finished);
+                    (run.reached(), finished)
+                });
+                ("EVENT", complete.0, complete.1)
+            }
+        };
+
+        let mut text = format!(
+            "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:{SEGMENT_SECONDS}\n\
+             #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:{kind}\n\
+             #EXT-X-INDEPENDENT-SEGMENTS\n"
+        );
+        if !complete {
+            // One that is still growing reads as a live broadcast, which a
+            // player joins at its latest moment unless told otherwise.
+            text += "#EXT-X-START:TIME-OFFSET=0\n";
+        }
+        for index in 0..count {
+            let left = self
+                .source
+                .duration
+                .map(|whole| whole - (index * SEGMENT_SECONDS) as f64)
+                .filter(|_| complete && index + 1 == count)
+                .unwrap_or(SEGMENT_SECONDS as f64);
+            text += &format!(
+                "#EXTINF:{left:.3},\n{stream_path}?seg={}\n",
+                segment_name(index)
+            );
+        }
+        if complete {
+            text += "#EXT-X-ENDLIST\n";
+        }
+        text
+    }
+
+    /// One segment, waiting for it to be made if it has to be.
+    pub fn segment(&self, name: &str, now: &dyn Fn() -> i64) -> Result<Vec<u8>, Missing> {
+        // Refused before the session is touched: a name that was never ours
+        // must not keep alive a session nothing is really playing.
+        let index = segment_index(name)
+            .filter(|index| self.source.segments().is_none_or(|count| *index < count))
+            .ok_or(Missing::NotThere)?;
+        self.touch(now());
+        let deadline = now() + SEGMENT_TIMEOUT_MS;
+
+        let mut asked_of = None;
+        loop {
+            {
+                let mut runs = self.runs();
+                if let Some(found) = runs.read(index) {
+                    return Ok(found);
+                }
+                if runs.over {
+                    return Err(Missing::NotThere);
+                }
+                let mine = match asked_of {
+                    Some(mine) => mine,
+                    None => {
+                        if !runs.soon(index) {
+                            self.start(&mut runs, index).map_err(Missing::Failed)?;
+                        }
+                        *asked_of.insert(runs.started)
                     }
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
+                };
+                runs.expect(index, mine)?;
+            }
+            if now() >= deadline {
+                return Err(Missing::Failed(
+                    "Converting that file took too long.".to_string(),
+                ));
+            }
+            std::thread::sleep(POLL);
+        }
     }
 
-    pub fn read_segment(&self, name: &str, now: i64) -> Option<Vec<u8>> {
-        // The name comes off the wire. Only the shape this module writes is
-        // read back, so no traversal can reach past the session directory. The
-        // refusal comes before the session is touched: a name that was never
-        // ours must not keep alive a session nothing is really playing.
-        if !is_segment_name(name) {
-            return None;
+    /// Moves the encoding to `index`: one encoder at a time, always where the
+    /// player is.
+    fn start(&self, runs: &mut Runs, index: usize) -> Result<(), String> {
+        if let Some(mut last) = runs.list.pop() {
+            last.end();
+            if last.reached() > last.start {
+                runs.list.push(last);
+            } else {
+                let _ = std::fs::remove_dir_all(&last.dir);
+            }
         }
 
-        self.touch(now);
-        // Exactly the file's bytes, with nothing to slice out of a pool: a read
-        // here answers with a vector of its own.
-        std::fs::read(self.dir.join(name)).ok()
+        let stop = runs
+            .list
+            .iter()
+            .map(|run| run.start)
+            .filter(|start| *start > index)
+            .min();
+        let dir = self.dir.join(runs.started.to_string());
+        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+        let child = crate::spawn::command(&self.source.ffmpeg)
+            .args(self.source.args(index, stop, &dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        runs.started += 1;
+        runs.list.push(Run {
+            start: index,
+            stop,
+            dir,
+            child,
+        });
+        Ok(())
+    }
+
+    /// Stops the encoder and takes the session's folder with it.
+    ///
+    /// The folder holds only segments this session wrote, under a uuid of its
+    /// own, so there is nothing of the user's to lose here.
+    fn end(&self) {
+        let mut runs = self.runs();
+        runs.over = true;
+        for run in &mut runs.list {
+            run.end();
+        }
+        runs.list.clear();
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
-/// Percent-encoding, for the handful of characters a URL path would read as
-/// something else. A segment name cannot contain any of them — five digits
-/// between `seg` and `.ts` leaves no room — so this is a guard against the
-/// pattern above ever being loosened, not against anything ffmpeg writes.
-fn encoded(name: &str) -> String {
-    name.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z'
-            | b'a'..=b'z'
-            | b'0'..=b'9'
-            | b'-'
-            | b'_'
-            | b'.'
-            | b'!'
-            | b'~'
-            | b'*'
-            | b'\''
-            | b'('
-            | b')' => (byte as char).to_string(),
-            other => format!("%{other:02X}"),
+impl Runs {
+    fn read(&self, index: usize) -> Option<Vec<u8>> {
+        self.list
+            .iter()
+            .filter(|run| run.start <= index && index < run.reached())
+            .find_map(|run| std::fs::read(run.dir.join(segment_name(index))).ok())
+    }
+
+    /// Whether the encoder at work gets to this segment sooner than a new one.
+    fn soon(&mut self, index: usize) -> bool {
+        self.list.last_mut().is_some_and(|run| {
+            matches!(run.encoder(), Encoder::Working)
+                && run.heads_for(index)
+                && index <= run.reached() + WORTH_WAITING_FOR
         })
-        .collect()
+    }
+
+    /// Whether waiting for this segment still makes sense to somebody who was
+    /// told to when encoder number `mine` was at work.
+    fn expect(&mut self, index: usize, mine: usize) -> Result<(), Missing> {
+        let started = self.started;
+        let run = self.list.last_mut().ok_or(Missing::NotThere)?;
+        if started != mine && !run.heads_for(index) {
+            // The player went somewhere else, and so did the encoder. Taking
+            // it back would leave the two requests fighting over it.
+            return Err(Missing::NotThere);
+        }
+        let encoder = run.encoder();
+        if matches!(encoder, Encoder::Working) || index < run.reached() {
+            return Ok(());
+        }
+        Err(match encoder {
+            Encoder::Failed => Missing::Failed("That file could not be converted.".to_string()),
+            _ => Missing::NotThere,
+        })
+    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -220,7 +403,7 @@ fn encoded(name: &str) -> String {
 
 #[derive(Default)]
 pub struct Sessions {
-    live: Mutex<HashMap<String, std::sync::Arc<Session>>>,
+    live: Mutex<HashMap<String, Arc<Session>>>,
 }
 
 impl Sessions {
@@ -236,125 +419,64 @@ impl Sessions {
         self.len() == 0
     }
 
-    fn locked(&self) -> std::sync::MutexGuard<'_, HashMap<String, std::sync::Arc<Session>>> {
-        self.live.lock().unwrap_or_else(|poisoned| {
-            // A caller that panicked mid-insert leaves the map intact; losing
-            // every running encoder over it would be the worse outcome.
-            poisoned.into_inner()
-        })
+    fn locked(&self) -> MutexGuard<'_, HashMap<String, Arc<Session>>> {
+        // A caller that panicked mid-insert leaves the map intact; losing
+        // every running encoder over it would be the worse outcome.
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Stops the encoder and takes the session's folder with it.
-    ///
-    /// The folder holds only segments this session wrote, under a uuid of its
-    /// own, so there is nothing of the user's to lose here.
-    pub fn destroy(&self, id: &str) {
-        let session = self.locked().remove(id);
-        let Some(session) = session else { return };
-        if let Ok(mut child) = session.child.lock() {
-            let _ = child.kill();
-            // Reaped here rather than left behind: a killed child that nobody
-            // waits for stays in the process table.
-            let _ = child.wait();
+    fn end(&self, which: impl Fn(&Session) -> bool) {
+        let ending: Vec<Arc<Session>> = {
+            let mut live = self.locked();
+            let ids: Vec<String> = live
+                .values()
+                .filter(|session| which(session))
+                .map(|session| session.id.clone())
+                .collect();
+            ids.iter().filter_map(|id| live.remove(id)).collect()
+        };
+        for session in ending {
+            session.end();
         }
-        let _ = std::fs::remove_dir_all(&session.dir);
     }
 
     /// Stops every session, for a process that is going down.
-    ///
-    /// The TypeScript hangs this off `exit`, `SIGINT` and `SIGTERM`. Which
-    /// signals reach it is the host's business and no test can watch a process
-    /// it has to end; what every host needs is somewhere to send that news,
-    /// and this is it.
     pub fn destroy_all(&self) {
-        let ids: Vec<String> = self.locked().keys().cloned().collect();
-        for id in ids {
-            self.destroy(&id);
-        }
+        self.end(|_| true);
     }
 
     /// Stops every session nothing has asked for in a while.
     pub fn sweep(&self, now: i64) {
-        let idle: Vec<String> = self
-            .locked()
-            .values()
-            .filter(|session| now - session.last_access() > IDLE_MS)
-            .map(|session| session.id.clone())
-            .collect();
-        for id in idle {
-            self.destroy(&id);
-        }
+        self.end(|session| now - session.last_access() > IDLE_MS);
     }
 
-    /// One session per file, reused while it lives. The player re-fetches the
-    /// playlist as it grows, and without reuse each of those polls would start
-    /// another encoder over the same video.
-    pub fn ensure(
-        &self,
-        ffmpeg: &str,
-        file_path: &Path,
-        video_bitrate_kbps: i64,
-        now: &dyn Fn() -> i64,
-    ) -> Result<std::sync::Arc<Session>, String> {
-        let found = self
-            .locked()
+    /// The session already playing this file, if there is one.
+    pub fn playing(&self, file_path: &Path) -> Option<Arc<Session>> {
+        self.locked()
             .values()
-            .find(|session| session.file_path == file_path && !session.failed())
-            .cloned();
-        if let Some(session) = found {
-            // Being asked for is itself a use: a player still fetching the
-            // playlist is still watching.
-            session.touch(now());
-            return Ok(session);
-        }
+            .find(|session| session.source.file_path == file_path)
+            .cloned()
+    }
 
+    /// One session per file, reused while it lives. It converts nothing until
+    /// a segment is asked for.
+    pub fn open(&self, source: Source, now: i64) -> Arc<Session> {
+        let mut live = self.locked();
+        if let Some(held) = live
+            .values()
+            .find(|session| session.source.file_path == source.file_path)
+        {
+            return Arc::clone(held);
+        }
         let id = Uuid::new_v4().to_string();
-        let dir = std::env::temp_dir().join("pullbox-hls").join(&id);
-        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-
-        let child = crate::spawn::command(ffmpeg)
-            .args(hls_args(file_path, video_bitrate_kbps, &dir))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|error| error.to_string())?;
-
-        let session = std::sync::Arc::new(Session {
+        let session = Arc::new(Session {
+            dir: std::env::temp_dir().join("pullbox-hls").join(&id),
             id: id.clone(),
-            dir,
-            file_path: file_path.to_path_buf(),
-            child: Mutex::new(child),
-            last_access: AtomicI64::new(now()),
+            source,
+            runs: Mutex::default(),
+            last_access: AtomicI64::new(now),
         });
-        self.locked().insert(id.clone(), session.clone());
-
-        match self.wait_for_first_segment(&session, now) {
-            Ok(()) => Ok(session),
-            Err(why) => {
-                self.destroy(&id);
-                Err(why)
-            }
-        }
-    }
-
-    fn wait_for_first_segment(
-        &self,
-        session: &Session,
-        now: &dyn Fn() -> i64,
-    ) -> Result<(), String> {
-        let deadline = now() + FIRST_SEGMENT_TIMEOUT_MS;
-
-        while now() < deadline {
-            if session.names_a_segment() {
-                return Ok(());
-            }
-            if session.failed() {
-                return Err("That file could not be converted.".to_string());
-            }
-            std::thread::sleep(POLL);
-        }
-
-        Err("Converting that file took too long.".to_string())
+        live.insert(id, Arc::clone(&session));
+        session
     }
 }
