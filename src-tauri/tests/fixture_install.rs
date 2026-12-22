@@ -301,6 +301,7 @@ fn answer_of(result: Result<tool_install::InstallResult, String>) -> Value {
 /// has them, and whether the staging directory was left behind.
 fn on_disk(tools_dir: &Path) -> (Value, Value, bool) {
     let mut files = serde_json::Map::new();
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut modes = serde_json::Map::new();
     let mut staging = false;
 
