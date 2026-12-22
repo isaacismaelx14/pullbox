@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.4.0](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.3.1...pullbox-v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **convert:** change a video's container from Rust ([d667b52](https://github.com/isaacismaelx14/pullbox/commit/d667b524149a933cb11ba7da67a38983c7d82283))
+* **music:** keep lyrics on disk once found ([886dd21](https://github.com/isaacismaelx14/pullbox/commit/886dd21c7b3578c9150c991c4c3a8a40760a9070))
+* **player:** go anywhere in a film while it is being converted ([7e988ca](https://github.com/isaacismaelx14/pullbox/commit/7e988cabf82909a38ff200af88f9419c64be70eb))
+* **ui:** add the Convert tool ([b597dce](https://github.com/isaacismaelx14/pullbox/commit/b597dce4dbf4c98924f830d027e8238d8afce5c7))
+
+
+### Fixes
+
+* **compress:** keep compressed files beside the download folder ([c3b4d58](https://github.com/isaacismaelx14/pullbox/commit/c3b4d5808e66260c20d36e3187bf7e02a97d0f88))
+* **playback:** refuse a suffix range asked of an empty file ([972e758](https://github.com/isaacismaelx14/pullbox/commit/972e7588255855a412bc8d562637349b7337b527))
+* **player:** show a film's length and start it from the beginning ([7209091](https://github.com/isaacismaelx14/pullbox/commit/7209091e8fbdb89c67c4968ca47be249db9cd3f1))
+* **video-encoder:** make the chosen encoder forgettable ([7d3e079](https://github.com/isaacismaelx14/pullbox/commit/7d3e07910f058dbd164d96519df104e9e254abc5))
+
+
+### Refactoring
+
+* **compress:** port the compressor to Rust ([be5b924](https://github.com/isaacismaelx14/pullbox/commit/be5b9242e8e40f6dc6e21f9e451f244acaa8c63c))
+* **gallery, video-encoder:** port the two spawning modules to Rust ([0633a62](https://github.com/isaacismaelx14/pullbox/commit/0633a629d5c5f9f1c3209a933c709edadd2c176e))
+* **hls:** port the encoder sessions to Rust ([0027cea](https://github.com/isaacismaelx14/pullbox/commit/0027cea0bc609f7fdf862183f4b3e5b8def67596))
+* **jobs:** port the job registry to Rust ([4106310](https://github.com/isaacismaelx14/pullbox/commit/41063109dbe67fe772a41cff88afe2fac6653d6d))
+* **lookup:** port the three network modules to Rust ([e9b6249](https://github.com/isaacismaelx14/pullbox/commit/e9b624955b6a1ec93cebebc7123c5f36f2308357))
+* **music:** port the tag editor to Rust ([c97a83d](https://github.com/isaacismaelx14/pullbox/commit/c97a83d37bfa48c5278af7921207c70140ee6e85))
+* **organize:** port the organizer to Rust ([900ddbd](https://github.com/isaacismaelx14/pullbox/commit/900ddbd240ea0543f64d94822fbd52657db76af2))
+* **playback:** finish the port with the re-encoding path ([870d262](https://github.com/isaacismaelx14/pullbox/commit/870d262ca8a284481031419a9622ef60b4027f55))
+* **playback:** port the deciding and the direct path to Rust ([62ce729](https://github.com/isaacismaelx14/pullbox/commit/62ce72913583b87c57925767df1a6c92dc32f549))
+* **probe-cache:** port the probe cache to Rust ([3d0a0d0](https://github.com/isaacismaelx14/pullbox/commit/3d0a0d014edab21322cc60cdc9b8277a3c5e7f59))
+* replace the Next.js backend with Rust and add Convert ([fc599c2](https://github.com/isaacismaelx14/pullbox/commit/fc599c28319aa6ea1b79cf9e458ed9f26e393feb))
+* **server:** serve every route from Rust ([210cec9](https://github.com/isaacismaelx14/pullbox/commit/210cec98c11c3530ae15de0a16f02d58b3ed4c50))
+* **tool-install:** port the installer to Rust ([a8da9b2](https://github.com/isaacismaelx14/pullbox/commit/a8da9b23531e41189f35a5ed175b414545e3ae6c))
+* **torrent-files:** port the folder reader to Rust ([2bf79f9](https://github.com/isaacismaelx14/pullbox/commit/2bf79f9406d24c1645a54a7195139e4ff18bdbba))
+* **ui:** build the interface with Vite and drop Next.js ([eae11fa](https://github.com/isaacismaelx14/pullbox/commit/eae11fa710fbcb4878fde6c7c67831211923197d))
+
+
+### Documentation
+
+* describe the app without a Node server ([e720d33](https://github.com/isaacismaelx14/pullbox/commit/e720d332e4439eb102c97864be8f99c5e2569605))
+
 ## [0.3.1](https://github.com/isaacismaelx14/pullbox/compare/pullbox-v0.3.0...pullbox-v0.3.1) (2026-12-12)
 
 
