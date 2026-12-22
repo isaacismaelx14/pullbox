@@ -200,7 +200,8 @@ Everything you downloaded as audio, with covers, credits and lyrics.
   are rate-limited here, and queried with the artist and title already in the
   file: no key, no account, nothing user-specific sent.
 - **A player with synced lyrics.** Timed lyrics come from LRCLIB, which needs
-  no key and receives a song name, an artist and a length.
+  no key and receives a song name, an artist and a length. Once found they are
+  kept on disk, so they open at once and work offline.
 
 ### Compress
 

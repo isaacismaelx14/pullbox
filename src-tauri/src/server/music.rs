@@ -11,12 +11,13 @@ use serde_json::{Value, json};
 use url::form_urlencoded;
 
 use super::{App, Reply, fresh, json_body, now, ok, read_body, refuse, text_response};
-use crate::lyrics::{self, find_lyrics};
+use crate::lyrics;
 use crate::music::{
     self, AudioTags, CoverChange, MAX_COVER_BYTES, WriteRequest, describe_track, resolve_track,
 };
 use crate::music_metadata::lookup_recordings;
 use crate::musicbrainz::{self, Client, Query};
+use crate::saved_lyrics::lyrics_for;
 use crate::track_name::parse_track_name;
 
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(15);
@@ -268,7 +269,8 @@ pub async fn lyrics(State(app): State<Arc<App>>, Path(id): Path<String>) -> Repl
                 track.tags.title.as_deref().unwrap_or(&track.job_title),
                 track.tags.artist.as_deref(),
             );
-            Some(find_lyrics(
+            Some(lyrics_for(
+                &app.config.downloads.root,
                 &|asking| app.ask(asking, LYRICS_TIMEOUT),
                 &lyrics::Query {
                     track: &parsed.title,

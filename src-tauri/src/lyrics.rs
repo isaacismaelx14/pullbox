@@ -5,7 +5,7 @@
 //! nothing that identifies the person asking.
 
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::LazyLock;
 use url::form_urlencoded::Serializer;
@@ -25,7 +25,7 @@ static STAMP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]").expect("STAMP is a valid pattern")
 });
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LyricLine {
     /// Seconds from the start of the recording.
     pub at: f64,
@@ -102,7 +102,7 @@ pub fn parse_lrc(source: &str) -> Vec<LyricLine> {
     lines
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Lyrics {
     pub lines: Vec<LyricLine>,
     /// True when the source had no timings and the lines are only text.

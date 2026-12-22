@@ -24,6 +24,7 @@ pub mod paths;
 pub mod playback;
 pub mod preferences;
 pub mod probe_cache;
+pub mod saved_lyrics;
 pub mod server;
 pub mod spawn;
 pub mod tool_install;
