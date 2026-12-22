@@ -7,8 +7,9 @@
 
 A local desktop app for pulling media down to your own machine and tidying it
 up afterwards. Paste a link, a magnet or a `.torrent`, pick a format, and the
-file lands in a folder you own. It also compresses video, keeps a music library
-with real file tags and synced lyrics, and sorts finished files into folders.
+file lands in a folder you own. It also compresses video, converts it between
+formats, keeps a music library with real file tags and synced lyrics, and sorts
+finished files into folders.
 
 Nothing is uploaded. The app is a single Tauri v2 program written in Rust,
 with its interface in React, and all of it runs on your machine; the only
@@ -215,6 +216,30 @@ roughly three times faster than software for the same size, and `libx265`
 otherwise. Expect a desktop with a discrete GPU to be quick and a small Linux
 box to take its time.
 
+### Convert
+
+Changes a video to MP4, MOV, MKV or WebM. Most conversions need no re-encoding:
+an MKV and an MP4 usually hold the very same H.264, so Pullbox lifts the tracks
+out of one container and puts them into the other, bit for bit, in seconds.
+Every audio track and every text subtitle comes along.
+
+Before anything runs, the tool says what will happen to each track:
+
+- **Copied as is.** The same data in a new file.
+- **Lossless.** Sound an MP4 or MOV cannot carry becomes ALAC, which discards
+  nothing.
+- **Re-encoded.** Only for what the format cannot hold, such as H.264 going into
+  a WebM. It is done in software at a quality meant to be indistinguishable from
+  the source, which is still not the same data, and it takes longer.
+
+Anything that cannot follow, such as image-based subtitles into an MP4, is
+listed rather than dropped in silence. When a copy would land in an MP4 that
+QuickTime or a phone may not open, VP9 being the usual case, **Make it play
+everywhere** re-encodes just those tracks. It is off until you turn it on.
+
+Results go to `Pullbox Converted`, next to the download folder, and never
+overwrite an earlier one.
+
 ### Organize
 
 Proposes a category for each finished file — Music, Movies, Video, Images,
@@ -272,7 +297,8 @@ the open window, and a change under `src-tauri/` rebuilds and restarts it.
   Torrents go to a sibling, `~/Movies/Pullbox Torrents`, because every folder
   under the first is read as a download of its own. Neither is ever emptied for
   you.
-- Compressed files go to a sibling too, `Pullbox Compressed`.
+- Compressed and converted files go to siblings too, `Pullbox Compressed` and
+  `Pullbox Converted`.
 - Whatever tool is still running when the app quits is ended with it.
 
 ## Configuration
@@ -288,6 +314,7 @@ for a tool installed somewhere `PATH` will not find it.
 | `PULLBOX_GALLERYDL`            | `gallery-dl` | Path to the gallery-dl binary                  |
 | `PULLBOX_OUTPUT_DIR`           | see above    | Where finished downloads are written           |
 | `PULLBOX_COMPRESS_DIR`         | see above    | Where compressed files are written             |
+| `PULLBOX_CONVERT_DIR`          | see above    | Where converted files are written              |
 | `PULLBOX_TORRENT_DIR`          | see above    | Where torrent content is written               |
 | `PULLBOX_COOKIES_FROM_BROWSER` | unset        | Browser profile to read cookies from           |
 | `PULLBOX_CONTACT`              | unset        | Contact appended to the MusicBrainz user agent |

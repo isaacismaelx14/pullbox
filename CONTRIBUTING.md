@@ -24,9 +24,10 @@ pnpm build   # the real bundles, under src-tauri/target/release/bundle/
 
 `pnpm dev` is the loop for everything. The interface comes from Vite, so a
 change under `src/` shows up in the open window; a change under `src-tauri/`
-rebuilds and restarts the app. Set `PULLBOX_OUTPUT_DIR`, `PULLBOX_COMPRESS_DIR`
-and `PULLBOX_TORRENT_DIR` to scratch folders if you would rather not work on
-your own library.
+rebuilds and restarts the app. To stay off your own library, set
+`PULLBOX_OUTPUT_DIR` and `PULLBOX_TORRENT_DIR` to scratch folders. Compressed and
+converted files follow the first one, unless `PULLBOX_COMPRESS_DIR` or
+`PULLBOX_CONVERT_DIR` says otherwise.
 
 ## Gates
 

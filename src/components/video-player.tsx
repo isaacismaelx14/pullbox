@@ -23,7 +23,7 @@ import { isAudioFileName } from "@/lib/validate";
 import { useMusicPlayer } from "./music-player";
 
 /** Which registry the id belongs to, which is all that differs between them. */
-export type PlayerKind = "job" | "compress" | "torrent";
+export type PlayerKind = "job" | "compress" | "convert" | "torrent";
 
 export type PlayerSource = {
   kind: PlayerKind;
@@ -43,6 +43,7 @@ export type PlayerSource = {
 const BASE_PATHS: Record<PlayerKind, string> = {
   job: "/api/jobs",
   compress: "/api/compress",
+  convert: "/api/convert",
   torrent: "/api/torrent",
 };
 

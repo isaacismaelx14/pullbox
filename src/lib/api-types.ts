@@ -175,6 +175,72 @@ export type CompressJobView = {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Conversion                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export type ConvertTarget = "mp4" | "mov" | "mkv" | "webm";
+
+export type ConvertStatus = "ready" | "converting" | "done" | "error";
+
+export type ConvertStep = {
+  /** Codecs as ffprobe names them: h264, hevc, aac, subrip. */
+  from: string;
+  to: string;
+  /**
+   * - `copy`: the same bits in a new container.
+   * - `lossless`: re-encoded, into a codec that throws nothing away.
+   * - `text`: captions rewritten in the dialect the target reads.
+   * - `encode`: re-encoded, which costs something however little it shows.
+   */
+  how: "copy" | "lossless" | "text" | "encode";
+};
+
+export type ConvertPlan = {
+  picture: ConvertStep;
+  sounds: ConvertStep[];
+  captions: ConvertStep[];
+  /** What stays behind, said the way a person would say it. */
+  dropped: string[];
+  /** Nothing in the picture or the sound is lost. */
+  exact: boolean;
+  /** Opens in the players people actually have, not only in VLC. */
+  portable: boolean;
+  /** The file already is what was asked for. */
+  redundant: boolean;
+};
+
+/** One format on offer, with what choosing it would do. */
+export type ConvertOffer = {
+  target: ConvertTarget;
+  plan: ConvertPlan;
+  /** The same made to play everywhere, or null where that changes nothing. */
+  portable: ConvertPlan | null;
+};
+
+export type ConvertJobView = {
+  id: string;
+  /** The name the file arrived with, cleaned. */
+  fileName: string;
+  status: ConvertStatus;
+  percent: number | null;
+  error: string | null;
+  source: {
+    /** Read from the file, not from its name. Null when it is none of ours. */
+    container: ConvertTarget | null;
+    width: number;
+    height: number;
+    /** Seconds. Zero when the container refuses to say. */
+    duration: number;
+    sizeBytes: number;
+  };
+  offers: ConvertOffer[];
+  target: ConvertTarget | null;
+  portable: boolean;
+  outputName: string | null;
+  outputSize: number | null;
+};
+
+/* -------------------------------------------------------------------------- */
 /* Music                                                                      */
 /* -------------------------------------------------------------------------- */
 
