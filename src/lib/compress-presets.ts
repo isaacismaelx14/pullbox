@@ -1,9 +1,9 @@
 /**
- * Pure compression logic, shared by the server and the browser.
+ * The compression picker's numbers.
  *
- * It lives apart from `compress.ts` because that module reaches for
- * `node:child_process`, and the picker has to show the very same numbers the
- * encoder will use. Sharing the table is what keeps the estimate honest.
+ * `src-tauri/src/compress_presets.rs` is the other copy, and the one the encoder
+ * uses. The picker has to show the very same numbers, so `tests/golden/` holds
+ * the two to the same answers; that is what keeps the estimate honest.
  */
 
 export type Analysis = {

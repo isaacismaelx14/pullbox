@@ -1,9 +1,6 @@
-"use client";
-
 import { useState } from "react";
 import { ProgressBar } from "./ui";
-import type { InstallProgress } from "@/lib/tool-install";
-import type { ToolReport } from "@/lib/tools";
+import type { InstallProgress, ToolReport } from "@/lib/api-types";
 
 const PHASE_WORDS: Record<InstallProgress["phase"], string> = {
   download: "Downloading",

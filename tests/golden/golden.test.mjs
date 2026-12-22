@@ -1,7 +1,7 @@
 /**
- * The net under the Rust port: every pure function keeps answering exactly
- * what it answered when the goldens were cut. The Rust implementation reads
- * the same expected/*.json, so one file pins both languages.
+ * A few pure rules exist twice: in Rust, which acts on them, and here, so the
+ * interface can show the answer before asking. Both suites read the same
+ * expected/*.json, so neither copy can move without the other.
  */
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { EXPECTED_DIR, loadCases, runModule } from "./runner.mjs";
 
-const { modules } = await loadCases();
+const modules = await loadCases();
 
 for (const [name, spec] of Object.entries(modules)) {
   describe(name, async () => {

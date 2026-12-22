@@ -10,7 +10,7 @@
  * keeps them reviewable as text instead of as a binary blob nobody can read in
  * a diff.
  *
- * Offsets below are the ones src/lib/zip.ts reads, and are written out so a
+ * Offsets below are the ones src-tauri/src/zip.rs reads, and are written out so a
  * reader can check them against the format rather than trust the code.
  */
 import { createHash } from "node:crypto";
@@ -54,7 +54,7 @@ const archives = {};
 }
 
 /**
- * The trap src/lib/zip.ts documents: the local extra is longer than the
+ * The trap src-tauri/src/zip.rs documents: the local extra is longer than the
  * central one, so taking the length from the central record puts the read four
  * bytes short and inflate fails for reasons that look nothing like the cause.
  */
@@ -208,7 +208,7 @@ const sha256 = ["", "hello\n", "the quick brown fox\n".repeat(100)].map(
 
 const out = {
   $comment: [
-    "Fixtures for src/lib/zip.ts, read by both the TypeScript and the Rust suite.",
+    "Fixtures for src-tauri/src/zip.rs.",
     "Regenerate with: node tests/fixtures/zip/make-fixtures.mjs",
     "",
     "Each archive carries its bytes as base64 and what the reader should make of",

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   CrosshairSimpleIcon,
   MicrophoneStageIcon,
@@ -22,10 +20,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { MusicTrack } from "@/lib/music";
+import type { Lyrics, MusicTrack } from "@/lib/api-types";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { parseTrackName } from "@/lib/track-name";
-import type { Lyrics } from "@/lib/lyrics";
 import { IconButton } from "./ui";
 
 /**
@@ -814,7 +811,6 @@ function Cover({ track }: { track: PlayerTrack }) {
   }
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- a local route, not a remote asset Next can optimise.
     <img
       src={`/api/music/${track.id}/cover${
         track.artworkVersion ? `?v=${track.artworkVersion}` : ""

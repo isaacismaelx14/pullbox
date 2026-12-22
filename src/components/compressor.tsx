@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowsInSimpleIcon,
   FilmSlateIcon,
@@ -13,7 +11,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CompressJobView } from "@/lib/compress";
+import type { CompressJobView } from "@/lib/api-types";
 import {
   estimateBytes,
   HEIGHT_CAPS,

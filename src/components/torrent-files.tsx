@@ -1,5 +1,3 @@
-"use client";
-
 import {
   FilesIcon,
   FilmSlateIcon,
@@ -8,8 +6,7 @@ import {
   PlayIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
-import type { TorrentView } from "@/lib/torrent";
-import type { TorrentMediaFile } from "@/lib/torrent-files";
+import type { TorrentMediaFile, TorrentView } from "@/lib/api-types";
 import { formatBytes } from "@/lib/validate";
 import { Sheet } from "./sheet";
 import { Skeleton } from "./ui";

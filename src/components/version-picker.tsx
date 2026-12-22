@@ -1,8 +1,6 @@
-"use client";
-
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { formatDuration } from "@/lib/validate";
-import type { VersionKind } from "@/lib/youtube-versions";
+import type { VersionKind } from "@/lib/api-types";
 
 /**
  * "Clip", never "Video": the format row further down already uses that word

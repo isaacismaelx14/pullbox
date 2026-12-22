@@ -1,8 +1,6 @@
-"use client";
-
 import { ArrowDownIcon, CaretDownIcon, FilesIcon } from "@phosphor-icons/react";
 import { useState } from "react";
-import type { PreviewView } from "@/lib/torrent";
+import type { PreviewView } from "@/lib/api-types";
 import { formatBytes } from "@/lib/validate";
 
 /**

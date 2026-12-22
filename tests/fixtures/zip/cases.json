@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Fixtures for src/lib/zip.ts, read by both the TypeScript and the Rust suite.",
+    "Fixtures for src-tauri/src/zip.rs.",
     "Regenerate with: node tests/fixtures/zip/make-fixtures.mjs",
     "",
     "Each archive carries its bytes as base64 and what the reader should make of",

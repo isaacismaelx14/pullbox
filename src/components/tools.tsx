@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowsInSimpleIcon,
   DownloadSimpleIcon,
@@ -13,7 +11,7 @@ import { Compressor } from "./compressor";
 import { Downloader } from "./downloader";
 import { Music } from "./music";
 import { Organizer } from "./organizer";
-import type { Focus } from "@/lib/preferences";
+import type { Focus } from "@/lib/api-types";
 
 export type Tool = "download" | "compress" | "music" | "organize";
 

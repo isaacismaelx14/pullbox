@@ -1,5 +1,3 @@
-"use client";
-
 import {
   CheckCircleIcon,
   ClockIcon,
@@ -17,7 +15,7 @@ import {
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import type { JobView } from "@/lib/jobs";
+import type { JobView } from "@/lib/api-types";
 import type { Source } from "@/lib/validate";
 import {
   formatBytes,
@@ -181,7 +179,6 @@ export function JobCard({
         {job.thumbnail ? (
           // Thumbnails come from several CDN hosts, so a plain img avoids
           // whitelisting every possible remote pattern.
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={job.thumbnail}
             alt=""
@@ -319,7 +316,6 @@ export function JobTile({
     >
       <div className="relative aspect-square bg-surface-2">
         {job.thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={job.thumbnail}
             alt=""

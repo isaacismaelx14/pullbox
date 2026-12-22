@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 /*
   One accent hue (green) across both themes.
@@ -49,8 +51,8 @@
   --color-accent-ink: var(--accent-ink);
   --color-danger: var(--danger);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
   --radius-card: 14px;
   --radius-control: 10px;
@@ -59,7 +61,7 @@
 body {
   background: var(--canvas);
   color: var(--ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: "Geist Variable", system-ui, sans-serif;
 }
 
 ::selection {

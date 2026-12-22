@@ -12,15 +12,23 @@ const repoRoot = path.resolve(here, "../..");
 
 export const EXPECTED_DIR = path.join(here, "expected");
 
+/**
+ * The modules the interface has a copy of. The others in `cases.json` exist
+ * only in Rust, whose own suite reads their goldens; nothing here can check
+ * them or cut them again.
+ */
+const SHARED = ["compress-presets", "track-name", "validate"];
+
 export async function loadCases() {
   const raw = await readFile(path.join(here, "cases.json"), "utf8");
-  return JSON.parse(raw);
+  const { modules } = JSON.parse(raw);
+  return Object.fromEntries(SHARED.map((name) => [name, modules[name]]));
 }
 
 /**
  * JSON cannot hold `undefined`, and a 4097-character string does not belong in
- * a case file. Both markers decode to one value each, and the Rust side will
- * need the same two rules.
+ * a case file. Both markers decode to one value each, and the Rust side has
+ * the same two rules.
  */
 export function decodeArg(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -49,7 +57,7 @@ export function normalize(value) {
   return value;
 }
 
-/** Runs every case of one module against the live TypeScript. */
+/** Runs every case of one module against the interface's copy. */
 export async function runModule(moduleName, spec) {
   const mod = await import(path.join(repoRoot, spec.source));
   const results = [];

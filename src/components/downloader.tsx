@@ -1,5 +1,3 @@
-"use client";
-
 import {
   MagnetIcon,
   CheckIcon,
@@ -21,10 +19,13 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRefreshOnFocus } from "./use-refresh-on-focus";
-import type { PostItem } from "@/lib/gallery";
-import type { JobView } from "@/lib/jobs";
-import type { PreviewView } from "@/lib/torrent";
-import type { Version, VersionKind } from "@/lib/youtube-versions";
+import type {
+  JobView,
+  PostItem,
+  PreviewView,
+  Version,
+  VersionKind,
+} from "@/lib/api-types";
 import {
   classifyPaste,
   formatDuration,
@@ -1163,7 +1164,6 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
                 {meta.thumbnail ? (
                   // Thumbnails come from several CDN hosts, so a plain img
                   // avoids whitelisting every possible remote pattern.
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={meta.thumbnail}
                     alt=""
@@ -1333,7 +1333,6 @@ function DownloadWorkspace({ startInAudio }: { startInAudio: boolean }) {
                       ].join(" ")}
                     >
                       {item.preview ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={item.preview}
                           alt=""
