@@ -77,6 +77,15 @@ fn text(bytes: Vec<u8>) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// The last thing a tool said, which is where ffmpeg and ffprobe put the reason.
+pub fn last_line(stderr: &str) -> Option<String> {
+    let line = stderr
+        .split('\n')
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())?;
+    Some(line.chars().take(300).collect())
+}
+
 pub fn run(bin: &str, args: &[String], timeout: Duration) -> Outcome {
     let spawned = command(bin)
         .args(args)
@@ -178,7 +187,31 @@ pub enum Ended {
     Stopped,
 }
 
-/// Runs a child to its end, handing over each line as it is printed.
+/// A way to end one child from outside the thread that is reading it.
+pub struct Leash(Arc<Mutex<Child>>);
+
+impl Leash {
+    /// Ends the child, and returns once it is gone and has let go of its files.
+    /// Does nothing to one that already finished.
+    pub fn kill(&self) {
+        let mut child = locked(&self.0);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// [`stream_leashed`], for a child nobody ends early.
+pub fn stream(
+    bin: &str,
+    args: &[String],
+    timeout: Duration,
+    on_line: &mut dyn FnMut(&str),
+) -> Ended {
+    stream_leashed(bin, args, timeout, &mut |_| {}, on_line)
+}
+
+/// Runs a child to its end, handing over each line as it is printed. `on_start`
+/// is given the means to end it sooner, which then reads as a failed exit.
 ///
 /// A deadline that passes kills the child, which then reads as a failed exit:
 /// what it managed to print is still the best explanation there is.
@@ -186,10 +219,11 @@ pub enum Ended {
 /// Lines are read as bytes and decoded afterwards. A tool printing one byte
 /// that is not UTF-8 would otherwise end the reading early, and a child whose
 /// pipe nobody is reading blocks for ever.
-pub fn stream(
+pub fn stream_leashed(
     bin: &str,
     args: &[String],
     timeout: Duration,
+    on_start: &mut dyn FnMut(Leash),
     on_line: &mut dyn FnMut(&str),
 ) -> Ended {
     let (id, child, stdout, stderr) = {
@@ -218,6 +252,8 @@ pub fn stream(
         running.held.insert(running.next, Arc::clone(&child));
         (running.next, child, stdout, stderr)
     };
+
+    on_start(Leash(Arc::clone(&child)));
 
     // Watches from outside the read below, which only returns once the child
     // has closed its output and so could never notice a child that hung.

@@ -11,6 +11,7 @@
 //! moving work that blocks off the threads that answer.
 
 mod compress;
+mod convert;
 mod jobs;
 mod media;
 mod music;
@@ -18,6 +19,7 @@ mod organize;
 mod probe;
 mod setup;
 mod torrent;
+mod upload;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -38,6 +40,7 @@ use tokio::runtime::Handle;
 use tokio::sync::broadcast;
 
 use crate::compress::CompressJobView;
+use crate::convert::ConvertJobView;
 use crate::hls::Sessions;
 use crate::jobs::{JobView, ProbeResult, Roots};
 use crate::music::FactsCache;
@@ -54,6 +57,9 @@ const CONCURRENT_DOWNLOADS: usize = 2;
 /// One encode at a time. A second would only make both slower, since either
 /// one already takes everything the machine has.
 const CONCURRENT_ENCODES: usize = 1;
+
+/// One conversion at a time, for the same reason.
+const CONCURRENT_CONVERSIONS: usize = 1;
 
 /// Room for a burst of progress lines. A reader that falls further behind than
 /// this is sent the state as it stands instead.
@@ -76,6 +82,7 @@ const MAX_ANSWER_BYTES: usize = 16 * 1024 * 1024;
 pub struct Config {
     pub downloads: Roots,
     pub compress_root: PathBuf,
+    pub convert_root: PathBuf,
     pub torrent_root: PathBuf,
     pub ytdlp: String,
     pub gallery: String,
@@ -96,6 +103,9 @@ pub struct App {
     compress_jobs: Arc<crate::compress::Jobs>,
     compress_changes: broadcast::Sender<CompressJobView>,
     compress_queue: mpsc::Sender<String>,
+    convert_jobs: Arc<crate::convert::Jobs>,
+    convert_changes: broadcast::Sender<ConvertJobView>,
+    convert_queue: mpsc::Sender<String>,
     playback: Sessions,
     probes: ProbeCache<ProbeResult>,
     facts: FactsCache,
@@ -156,6 +166,22 @@ impl App {
             }
         });
 
+        crate::convert::sweep(&config.convert_root, SystemTime::now());
+        let convert_jobs = Arc::new(crate::convert::Jobs::new());
+        let (convert_changes, _) = broadcast::channel(CHANGES_HELD);
+        let convert_queue = workers("pullbox-convert", CONCURRENT_CONVERSIONS, {
+            let (config, jobs, changes) = (
+                Arc::clone(&config),
+                Arc::clone(&convert_jobs),
+                convert_changes.clone(),
+            );
+            move |id| {
+                crate::convert::convert(&jobs, &config.convert_root, &config.ffmpeg, id, &|view| {
+                    let _ = changes.send(view.clone());
+                });
+            }
+        });
+
         Arc::new(Self {
             engine: Engine::new(config.torrent_root.clone()),
             config,
@@ -165,6 +191,9 @@ impl App {
             compress_jobs,
             compress_changes,
             compress_queue,
+            convert_jobs,
+            convert_changes,
+            convert_queue,
             playback: Sessions::new(),
             probes: ProbeCache::new(),
             facts: FactsCache::new(),
@@ -177,6 +206,7 @@ impl App {
     /// Ends everything that would otherwise outlive the app.
     pub async fn shutdown(&self) {
         crate::spawn::kill_all();
+        self.convert_jobs.close_all(&self.config.convert_root);
         self.playback.destroy_all();
         self.engine.shutdown().await;
     }
@@ -340,6 +370,16 @@ fn routes() -> Router<Arc<App>> {
         .route("/api/compress/{id}/playback", get(compress::playback))
         .route("/api/compress/{id}/reveal", post(compress::reveal))
         .route("/api/compress/{id}/stream", get(compress::stream))
+        .route("/api/convert", post(convert::upload))
+        .route(
+            "/api/convert/{id}",
+            post(convert::start).delete(convert::close),
+        )
+        .route("/api/convert/{id}/cancel", post(convert::cancel))
+        .route("/api/convert/{id}/events", get(convert::events))
+        .route("/api/convert/{id}/playback", get(convert::playback))
+        .route("/api/convert/{id}/reveal", post(convert::reveal))
+        .route("/api/convert/{id}/stream", get(convert::stream))
         .route("/api/music", get(music::list))
         .route("/api/music/lookup", get(music::lookup))
         .route("/api/music/{id}", get(music::track).patch(music::retag))

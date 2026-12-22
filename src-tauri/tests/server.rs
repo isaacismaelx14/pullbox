@@ -3,10 +3,10 @@
 mod server_support;
 
 use serde_json::json;
-use server_support::{DEV_ORIGIN, json as body_of, start};
+use server_support::{DEV_ORIGIN, Tools, json as body_of, start};
 
-fn no_tool(_: &std::path::Path) -> String {
-    "pullbox-no-such-tool".into()
+fn no_tool(_: &std::path::Path) -> Tools {
+    Tools::default()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -186,8 +186,9 @@ async fn a_torrent_is_named_by_its_hash_and_nothing_else() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_download_is_followed_from_start_to_finish() {
     let server = start(|root| {
-        server_support::script(
+        let ytdlp = server_support::script(
             root,
+            "yt-dlp",
             r#"template=""; take=""
 for arg in "$@"; do
   [ "$arg" = "-J" ] && { printf '{"title":"A clip","duration":3}'; exit 0; }
@@ -196,7 +197,11 @@ for arg in "$@"; do
 done
 printf 'bytes' > "$(dirname "$template")/A clip.mp3"
 "#,
-        )
+        );
+        Tools {
+            ytdlp,
+            ..Tools::default()
+        }
     })
     .await;
 

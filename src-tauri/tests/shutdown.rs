@@ -5,26 +5,32 @@
 mod server_support;
 
 use serde_json::json;
-use server_support::{script, start};
+use server_support::{Tools, alive, ffmpeg, ffprobe, script, start, until};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_download_ends_with_the_app() {
+async fn what_is_running_ends_with_the_app() {
     let server = start(|root| {
-        let pid = root.join("pid");
-        script(
-            root,
-            &format!(
-                r#"for arg in "$@"; do
+        std::fs::write(root.join("hold"), "").unwrap();
+        Tools {
+            ytdlp: script(
+                root,
+                "yt-dlp",
+                &format!(
+                    r#"for arg in "$@"; do
   [ "$arg" = "-J" ] && {{ printf '{{"title":"A clip"}}'; exit 0; }}
 done
-echo $$ > "{}"
+echo $$ >> "{}/runs"
 exec sleep 60
 "#,
-                pid.display()
+                    root.display()
+                ),
             ),
-        )
+            ffmpeg: ffmpeg(root),
+            ffprobe: ffprobe(root),
+        }
     })
     .await;
+
     let (status, _) = server
         .post(
             "/api/jobs",
@@ -32,25 +38,20 @@ exec sleep 60
         )
         .await;
     assert_eq!(status, 201);
+    let (_, loaded) = server.send("/api/convert", "film.mkv", b"a film").await;
+    let id = loaded["job"]["id"].as_str().unwrap();
+    let (status, _) = server
+        .post(&format!("/api/convert/{id}"), &json!({ "target": "mp4" }))
+        .await;
+    assert_eq!(status, 200);
 
-    let mut pid = String::new();
-    for _ in 0..400 {
-        pid = std::fs::read_to_string(server.root.join("pid")).unwrap_or_default();
-        if pid.ends_with('\n') {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    let alive = || {
-        std::process::Command::new("kill")
-            .args(["-0", pid.trim()])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success()
-    };
-    assert!(!pid.trim().is_empty() && alive(), "the download is running");
+    let runs = || std::fs::read_to_string(server.root.join("runs")).unwrap_or_default();
+    until("both tools start", || runs().lines().count() == 2).await;
+    assert!(runs().lines().all(alive));
 
     server.app.shutdown().await;
-    assert!(!alive(), "the download outlived the app");
+    assert!(!runs().lines().any(alive), "a tool outlived the app");
+    // Nothing on disk remembers a loaded file, so its copy goes too.
+    let work = server.root.join("converted/.work");
+    assert_eq!(std::fs::read_dir(work).unwrap().count(), 0);
 }

@@ -21,15 +21,11 @@ use serde_json::Value;
 use crate::compress_presets::{Analysis, default_percent, is_height_cap, is_percent};
 use crate::js::js_round;
 use crate::playback::inside_root;
-use crate::spawn::{self, Ended, Outcome};
+use crate::spawn::{self, Ended};
 use crate::torrent_files::reveal_on_disk;
+use crate::upload::{self, Upload};
 use crate::validate::safe_filename;
 use crate::video_encoder::{Codec, VideoEncoder};
-
-/** A local tool, but an unbounded write is still an unbounded write. */
-pub const MAX_UPLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-
-const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Where the one-frame encoder probe and the encode itself part company: a
 /// probe is cheap enough to wait out, an encode is not, so its progress is read
@@ -289,20 +285,12 @@ pub fn load(jobs: &Jobs, root: &Path) {
 /* Probing                                                                   */
 /* -------------------------------------------------------------------------- */
 
-fn first_useful_line(stderr: &str) -> Option<String> {
-    let line = stderr
-        .split('\n')
-        .map(str::trim)
-        .rfind(|line| !line.is_empty())?;
-    Some(line.chars().take(300).collect())
-}
-
 /// `numberOrNull`: a finite number, or a string that reads as one.
 ///
 /// The explicit "N/A" the TypeScript rejects is covered by the finite check —
 /// `Number("N/A")` is NaN — but it names what ffprobe actually sends, which is
 /// worth saying, so it is said here too.
-fn number_or_null(raw: Option<&Value>) -> Option<f64> {
+pub(crate) fn number_or_null(raw: Option<&Value>) -> Option<f64> {
     match raw? {
         Value::Number(number) => number.as_f64().filter(|value| value.is_finite()),
         Value::String(text) if !text.is_empty() && text != "N/A" => {
@@ -316,39 +304,8 @@ fn text_of(raw: Option<&Value>) -> Option<String> {
     raw?.as_str().map(ToString::to_string)
 }
 
-/// Metadata only. ffprobe never writes.
 pub fn analyze(ffprobe: &str, file_path: &Path, size_bytes: i64) -> Result<Analysis, String> {
-    let args: Vec<String> = [
-        "-v",
-        "error",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-        // So a file whose name starts with a dash is a file and not an option.
-        "--",
-    ]
-    .iter()
-    .map(ToString::to_string)
-    .chain(std::iter::once(file_path.to_string_lossy().into_owned()))
-    .collect();
-
-    let raw = match spawn::run(ffprobe, &args, PROBE_TIMEOUT) {
-        Outcome::Done {
-            ok: true, stdout, ..
-        } => stdout,
-        Outcome::Done { stderr, .. } => {
-            return Err(first_useful_line(&stderr).unwrap_or_else(|| format!("{ffprobe} failed.")));
-        }
-        Outcome::Missing => {
-            return Err(format!("{ffprobe} is not installed or not on PATH."));
-        }
-        Outcome::Failed(error) => return Err(error.to_string()),
-        Outcome::TimedOut => return Err("Reading that file timed out.".to_string()),
-    };
-
-    let data: Value =
-        serde_json::from_str(&raw).map_err(|_| "Could not read that file.".to_string())?;
+    let data = upload::probe(ffprobe, file_path)?;
     let streams = data
         .get("streams")
         .and_then(Value::as_array)
@@ -403,78 +360,12 @@ pub fn analyze(ffprobe: &str, file_path: &Path, size_bytes: i64) -> Result<Analy
 /* Receiving                                                                 */
 /* -------------------------------------------------------------------------- */
 
-/// Extensions ffmpeg can be handed without a fight.
-const VIDEO_EXTENSIONS: [&str; 14] = [
-    "mp4", "mov", "m4v", "mkv", "webm", "avi", "mpg", "mpeg", "ts", "m2ts", "wmv", "flv", "3gp",
-    "ogv",
-];
-
-fn extension_of_type(content_type: &str) -> Option<&'static str> {
-    Some(match content_type {
-        "video/mp4" => "mp4",
-        "video/quicktime" => "mov",
-        "video/x-matroska" => "mkv",
-        "video/webm" => "webm",
-        "video/x-msvideo" => "avi",
-        "video/mpeg" => "mpeg",
-        "video/mp2t" => "ts",
-        "video/x-ms-wmv" => "wmv",
-        "video/x-flv" => "flv",
-        "video/3gpp" => "3gp",
-        "video/ogg" => "ogv",
-        _ => return None,
-    })
-}
-
-/// Where an upload is written, before anything is known about it.
-///
-/// Dropping it takes the folder away again, so a transfer that is cut short, or
-/// a file that turns out not to be a video, leaves nothing behind whichever way
-/// the request ended. Nobody ever saw that file listed, so this destroys
-/// nothing of theirs.
-pub struct Upload {
-    id: String,
-    dir: PathBuf,
-    file_name: String,
-    pub input_path: PathBuf,
-    kept: bool,
-}
-
-impl Drop for Upload {
-    fn drop(&mut self) {
-        if !self.kept {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
-    }
-}
-
-pub fn begin_upload(root: &Path, file_name: &str, content_type: &str) -> std::io::Result<Upload> {
-    let file_name = safe_filename(file_name, "video");
-    let given = Path::new(&file_name)
-        .extension()
-        .map(|found| found.to_string_lossy().to_lowercase())
-        .filter(|found| VIDEO_EXTENSIONS.contains(&found.as_str()));
-    let extension =
-        given.unwrap_or_else(|| extension_of_type(content_type).unwrap_or("mp4").to_string());
-
-    let id = uuid::Uuid::new_v4().to_string();
-    let dir = root.join(&id);
-    std::fs::create_dir_all(&dir)?;
-    Ok(Upload {
-        input_path: dir.join(format!("input.{extension}")),
-        id,
-        dir,
-        file_name,
-        kept: false,
-    })
-}
-
 /// Probes what landed and takes it into the registry, ready to be encoded.
 pub fn finish_upload(
     jobs: &Jobs,
     root: &Path,
     ffprobe: &str,
-    mut upload: Upload,
+    upload: Upload,
     bytes: i64,
     now: i64,
 ) -> Result<CompressJobView, String> {
@@ -499,7 +390,7 @@ pub fn finish_upload(
         not_smaller: false,
         created_at: now,
     };
-    upload.kept = true;
+    upload.keep();
 
     let view = to_compress_view(&job);
     jobs.put(job);
@@ -803,9 +694,9 @@ pub fn encode(
 
     let failure = match ended {
         Ended::Exited { ok: true, .. } => None,
-        Ended::Exited { stderr, .. } => Some(
-            first_useful_line(&stderr).unwrap_or_else(|| "The compression failed.".to_string()),
-        ),
+        Ended::Exited { stderr, .. } => {
+            Some(spawn::last_line(&stderr).unwrap_or_else(|| "The compression failed.".to_string()))
+        }
         Ended::Missing => Some("ffmpeg is not installed or not on PATH.".to_string()),
         Ended::Failed(error) => Some(error.to_string()),
         // Left as it was recorded, which the next launch reads back as an

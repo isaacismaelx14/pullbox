@@ -6,6 +6,8 @@
 
 pub mod compress;
 pub mod compress_presets;
+pub mod convert;
+pub mod convert_formats;
 pub mod deezer;
 pub mod gallery;
 pub mod hls;
@@ -30,6 +32,7 @@ pub mod tools;
 pub mod torrent;
 pub mod torrent_files;
 pub mod track_name;
+pub mod upload;
 pub mod validate;
 pub mod version_pairs;
 pub mod video_encoder;
@@ -162,12 +165,14 @@ fn config(app: &tauri::AppHandle) -> Result<Config, String> {
         env("PULLBOX_COMPRESS_DIR"),
         "Pullbox Compressed",
     );
+    let convert_root = sibling_dir(&output_dir, env("PULLBOX_CONVERT_DIR"), "Pullbox Converted");
     Ok(Config {
         downloads: jobs::Roots {
             root: output_dir,
             retention: false,
         },
         compress_root,
+        convert_root,
         torrent_root: torrent::default_output_dir(&home),
         ytdlp: jobs::ytdlp_bin(env("PULLBOX_YTDLP").as_deref()),
         gallery: gallery::gallery_bin(env("PULLBOX_GALLERYDL").as_deref()),
