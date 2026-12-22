@@ -41,10 +41,7 @@ jobs:
       matrix:
         include:
           # macOS is built once per architecture on a runner of that
-          # architecture, never cross-compiled. The stager ships the node
-          # runtime by copying the one running it, so an x86_64 app built on
-          # an arm64 runner would bundle an arm64 node and fail to start on
-          # the machines it was built for.
+          # architecture, never cross-compiled.
           - os: macos-latest
             label: macOS (Apple silicon)
             args: --target aarch64-apple-darwin
@@ -89,11 +86,6 @@ jobs:
           workspaces: src-tauri
 
       - run: pnpm install --frozen-lockfile
-
-      # Builds the Next.js server and stages it, with the node runtime, where
-      # the Tauri shell expects them. tauri.conf.json declares no
-      # beforeBuildCommand, so nothing else triggers this.
-      - run: pnpm desktop:prepare
 
       - uses: tauri-apps/tauri-action@v0
         env:

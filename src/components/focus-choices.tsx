@@ -1,8 +1,6 @@
-"use client";
-
 import { CheckIcon } from "@phosphor-icons/react";
 import { FOCUSES } from "./tools";
-import type { Focus } from "@/lib/preferences";
+import type { Focus } from "@/lib/api-types";
 
 /**
  * The three answers, and what each one does.

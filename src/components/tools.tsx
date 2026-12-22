@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowsInSimpleIcon,
   DownloadSimpleIcon,
@@ -7,15 +5,17 @@ import {
   FoldersIcon,
   MusicNotesIcon,
   SquaresFourIcon,
+  SwapIcon,
   type Icon,
 } from "@phosphor-icons/react";
 import { Compressor } from "./compressor";
+import { Converter } from "./converter";
 import { Downloader } from "./downloader";
 import { Music } from "./music";
 import { Organizer } from "./organizer";
-import type { Focus } from "@/lib/preferences";
+import type { Focus } from "@/lib/api-types";
 
-export type Tool = "download" | "compress" | "music" | "organize";
+export type Tool = "download" | "compress" | "convert" | "music" | "organize";
 
 export type ToolSpec = {
   value: Tool;
@@ -52,6 +52,14 @@ export const TOOLS: Record<Tool, ToolSpec> = {
     blurb: "Make a video smaller without sending it anywhere.",
     footer: "Runs locally. Nothing is uploaded anywhere but this machine.",
   },
+  convert: {
+    value: "convert",
+    label: "Convert",
+    Icon: SwapIcon,
+    blurb:
+      "Change a video to MP4, MOV, MKV or WebM, copying it untouched wherever the format allows.",
+    footer: "Runs locally. Nothing is uploaded anywhere but this machine.",
+  },
   music: {
     value: "music",
     label: "Music",
@@ -72,7 +80,13 @@ export const TOOLS: Record<Tool, ToolSpec> = {
  * One fixed order, so a tool is in the same place whether it is read off the
  * nav or out of Tools.
  */
-export const TOOL_ORDER: Tool[] = ["download", "compress", "music", "organize"];
+export const TOOL_ORDER: Tool[] = [
+  "download",
+  "compress",
+  "convert",
+  "music",
+  "organize",
+];
 
 /**
  * The whole of what the focus decides: which tools sit in the nav. Every
@@ -98,19 +112,19 @@ export const FOCUSES: FocusSpec[] = [
     value: "music",
     label: "Music",
     Icon: MusicNotesIcon,
-    line: "Download and Music in the nav, and a new link starts as audio. Compress and Organize wait in Tools.",
+    line: "Download and Music in the nav, and a new link starts as audio. Compress, Convert and Organize wait in Tools.",
   },
   {
     value: "video",
     label: "Video",
     Icon: FilmSlateIcon,
-    line: "Download and Compress in the nav. Music and Organize wait in Tools.",
+    line: "Download and Compress in the nav. Convert, Music and Organize wait in Tools.",
   },
   {
     value: "everything",
     label: "Everything",
     Icon: SquaresFourIcon,
-    line: "Download, Compress and Music in the nav. Organize waits in Tools.",
+    line: "Download, Compress and Music in the nav. Convert and Organize wait in Tools.",
   },
 ];
 
@@ -134,6 +148,8 @@ export function ToolPanel({ tool, focus }: { tool: Tool; focus: Focus }) {
     }
     case "compress":
       return <Compressor />;
+    case "convert":
+      return <Converter />;
     case "music":
       return <Music />;
     case "organize":

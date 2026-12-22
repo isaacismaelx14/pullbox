@@ -1,0 +1,242 @@
+{
+  "module": "lyrics",
+  "source": "src/lib/lyrics.ts",
+  "cases": [
+    {
+      "fn": "parseLrc",
+      "args": [
+        ""
+      ],
+      "ok": []
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12.50]Hello"
+      ],
+      "ok": [
+        {
+          "at": 12.5,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12]Hello"
+      ],
+      "ok": [
+        {
+          "at": 12,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12.5]Hello"
+      ],
+      "ok": [
+        {
+          "at": 12.5,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12.500]Hello"
+      ],
+      "ok": [
+        {
+          "at": 12.5,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12:50]Hello"
+      ],
+      "ok": [
+        {
+          "at": 12.5,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[01:00.00]One minute"
+      ],
+      "ok": [
+        {
+          "at": 60,
+          "text": "One minute"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[100:00.00]Long player"
+      ],
+      "ok": [
+        {
+          "at": 6000,
+          "text": "Long player"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:10.00][00:20.00]Chorus"
+      ],
+      "ok": [
+        {
+          "at": 10,
+          "text": "Chorus"
+        },
+        {
+          "at": 20,
+          "text": "Chorus"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:30.00]"
+      ],
+      "ok": [
+        {
+          "at": 30,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "Just text with no stamp"
+      ],
+      "ok": []
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[ar:Bad Bunny]"
+      ],
+      "ok": []
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:05.00]a]b"
+      ],
+      "ok": [
+        {
+          "at": 5,
+          "text": "b"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:20.00]Second\n[00:10.00]First"
+      ],
+      "ok": [
+        {
+          "at": 10,
+          "text": "First"
+        },
+        {
+          "at": 20,
+          "text": "Second"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:10.00]First\r\n[00:20.00]Second"
+      ],
+      "ok": [
+        {
+          "at": 10,
+          "text": "First"
+        },
+        {
+          "at": 20,
+          "text": "Second"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "Hello world this is quite a lot of text [00:30.00]"
+      ],
+      "ok": []
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:10.00]Same\n[00:10.00]Time"
+      ],
+      "ok": [
+        {
+          "at": 10,
+          "text": "Same"
+        },
+        {
+          "at": 10,
+          "text": "Time"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:12.50]   padded   "
+      ],
+      "ok": [
+        {
+          "at": 12.5,
+          "text": "padded"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[00:99.00]Bad minutes field"
+      ],
+      "ok": [
+        {
+          "at": 99,
+          "text": "Bad minutes field"
+        }
+      ]
+    },
+    {
+      "fn": "parseLrc",
+      "args": [
+        "[0:05.00]Short minutes"
+      ],
+      "ok": [
+        {
+          "at": 5,
+          "text": "Short minutes"
+        }
+      ]
+    }
+  ]
+}

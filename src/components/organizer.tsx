@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArchiveBoxIcon,
   ArrowRightIcon,
@@ -16,7 +14,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MoveResult, OrganizeKind, PlanEntry } from "@/lib/organize";
+import type { MoveResult, OrganizeKind, PlanEntry } from "@/lib/api-types";
 import { formatBytes } from "@/lib/validate";
 import { ProgressBar, Skeleton } from "./ui";
 

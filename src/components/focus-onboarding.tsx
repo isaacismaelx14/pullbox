@@ -1,8 +1,6 @@
-"use client";
-
 import { useId } from "react";
 import { FocusChoices } from "./focus-choices";
-import type { Focus } from "@/lib/preferences";
+import type { Focus } from "@/lib/api-types";
 
 /**
  * The one question Pullbox asks before it shows anything.

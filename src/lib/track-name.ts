@@ -7,8 +7,9 @@
  * Sent to MusicBrainz as a recording name that matches nothing, which is why
  * the lookup used to come back empty on songs it certainly knows.
  *
- * No imports here on purpose: the client component and the API route both read
- * this, and anything touching `path` or `fs` cannot cross into the browser.
+ * `src-tauri/src/track_name.rs` is the other copy: it decides what is sent to a
+ * lookup, while this one is what the screen shows. `tests/golden/` holds them to
+ * the same answers.
  */
 
 export type ParsedTrackName = {

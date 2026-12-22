@@ -1,0 +1,46 @@
+{
+  "blobs": {
+    "ytdlp": {
+      "note": "a bare executable, the shape yt-dlp is published in",
+      "bytes": 35,
+      "sha256": "67082257f4a1abf5452c109bd02b4077a77ac6caf97d4fcaacefdbef2c09c967",
+      "base64": "IyEvYmluL3NoCmVjaG8gJ3l0LWRscCAyMDI2LjAxLjAxJwo="
+    },
+    "pair": {
+      "note": "two programs and a decoy, under a versioned directory",
+      "bytes": 461,
+      "sha256": "61c1ac7bf032a62cce2e440760f8a1efdde6fa8255a4110fba06c72cd0219ed5",
+      "base64": "UEsDBBQAAAAIAAAAAADbOd5JGgAAABsAAAAaAAAAZmZtcGVnLTcuMS9kb2MvZmZtcGVnLmh0bWyzySjJzbHLyy9RSFQoKMpPL0rMtdEHi3EBAFBLAwQUAAAACAAAAAAAh6jZNxgAAAAWAAAAFQAAAGZmbXBlZy03LjEvYmluL2ZmbXBlZ1NW1E/KzNMvzuBKTc7IV0hLyy1ITecCAFBLAwQUAAAAAAAAAAAAet6nDxcAAAAXAAAAFgAAAGZmbXBlZy03LjEvYmluL2ZmcHJvYmUjIS9iaW4vc2gKZWNobyBmZnByb2JlClBLAQIUABQAAAAIAAAAAADbOd5JGgAAABsAAAAaAAAAAAAAAAAAAAAAAAAAAABmZm1wZWctNy4xL2RvYy9mZm1wZWcuaHRtbFBLAQIUABQAAAAIAAAAAACHqNk3GAAAABYAAAAVAAAAAAAAAAAAAAAAAFIAAABmZm1wZWctNy4xL2Jpbi9mZm1wZWdQSwECFAAUAAAAAAAAAAAAet6nDxcAAAAXAAAAFgAAAAAAAAAAAAAAAACdAAAAZmZtcGVnLTcuMS9iaW4vZmZwcm9iZVBLBQYAAAAAAwADAM8AAADoAAAAAAA="
+    },
+    "ffmpegBin": {
+      "note": "what ffmpeg's entry yields once extracted",
+      "bytes": 22,
+      "sha256": "6a659fecfd757ad334cea64e5beb234a11920d79f3b2a7bf11ae8acca1a68029",
+      "base64": "IyEvYmluL3NoCmVjaG8gZmZtcGVnCg=="
+    },
+    "ffprobeBin": {
+      "note": "what ffprobe's entry yields once extracted",
+      "bytes": 23,
+      "sha256": "cf40c3740d39ca6d602b83b472682d7c2ac44d2b5456531de8a5a38662032e1e",
+      "base64": "IyEvYmluL3NoCmVjaG8gZmZwcm9iZQo="
+    },
+    "trio": {
+      "note": "three programs, which is what the comma in a label is for",
+      "bytes": 431,
+      "sha256": "fe014453eb6e6dfb2e62941720a4ad3d5fb657ccc68d827b956ad432e8020823",
+      "base64": "UEsDBBQAAAAIAAAAAACowItlGAAAABYAAAASAAAAdG9vbHMtMS9iaW4veXQtZGxwU1bUT8rM0y/O4EpNzshXqCzRTckp4AIAUEsDBBQAAAAIAAAAAACHqNk3GAAAABYAAAASAAAAdG9vbHMtMS9iaW4vZmZtcGVnU1bUT8rM0y/O4EpNzshXSEvLLUhN5wIAUEsDBBQAAAAAAAAAAAB63qcPFwAAABcAAAATAAAAdG9vbHMtMS9iaW4vZmZwcm9iZSMhL2Jpbi9zaAplY2hvIGZmcHJvYmUKUEsBAhQAFAAAAAgAAAAAAKjAi2UYAAAAFgAAABIAAAAAAAAAAAAAAAAAAAAAAHRvb2xzLTEvYmluL3l0LWRscFBLAQIUABQAAAAIAAAAAACHqNk3GAAAABYAAAASAAAAAAAAAAAAAAAAAEgAAAB0b29scy0xL2Jpbi9mZm1wZWdQSwECFAAUAAAAAAAAAAAAet6nDxcAAAAXAAAAEwAAAAAAAAAAAAAAAACQAAAAdG9vbHMtMS9iaW4vZmZwcm9iZVBLBQYAAAAAAwADAMEAAADYAAAAAAA="
+    },
+    "ytdlpBin": {
+      "note": "what yt-dlp's entry in the trio yields",
+      "bytes": 22,
+      "sha256": "1b04f3056e8e18435fde6242b6abcb8482019c443540c0f9a987baa2b702dca7",
+      "base64": "IyEvYmluL3NoCmVjaG8geXQtZGxwCg=="
+    },
+    "noProbe": {
+      "note": "an archive that carries ffmpeg and no ffprobe",
+      "bytes": 164,
+      "sha256": "086d0e32e81cc780cd809689870d02f172ca275f7cedd46b65356b7f1b099b25",
+      "base64": "UEsDBBQAAAAIAAAAAACHqNk3GAAAABYAAAAVAAAAZmZtcGVnLTcuMS9iaW4vZmZtcGVnU1bUT8rM0y/O4EpNzshXSEvLLUhN5wIAUEsBAhQAFAAAAAgAAAAAAIeo2TcYAAAAFgAAABUAAAAAAAAAAAAAAAAAAAAAAGZmbXBlZy03LjEvYmluL2ZmbXBlZ1BLBQYAAAAAAQABAEMAAABLAAAAAAA="
+    }
+  }
+}

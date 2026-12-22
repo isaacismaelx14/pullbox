@@ -1,11 +1,9 @@
-"use client";
-
 import {
   InstallProgressLine,
   ToolRows,
   useToolInstall,
 } from "./tool-install-ui";
-import type { ToolReport } from "@/lib/tools";
+import type { ToolReport } from "@/lib/api-types";
 
 /**
  * The screen that offers to fetch yt-dlp and ffmpeg.

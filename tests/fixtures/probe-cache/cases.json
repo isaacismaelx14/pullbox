@@ -1,0 +1,458 @@
+{
+  "$comment": [
+    "Pins src/lib/probe-cache.ts before it is ported to Rust.",
+    "",
+    "A cache is observable only through the calls it does not make, so",
+    "yt-dlp is a shell stub that counts its own runs and answers with a",
+    "title carrying its call number. Every step reports that count and",
+    "the title it was given, which is what tells a cached answer from a",
+    "fresh one with the same arguments.",
+    "",
+    "The clock is a function of the same count:",
+    "    now = base + waited + probeMs * runsSoFar",
+    "so it has moved on by the time a probe answers, and a scenario can",
+    "tell an entry stamped on the way in from one stamped on the way out.",
+    "",
+    "What is not covered: the sweep's own cutoff. An expired entry is",
+    "already missed by the freshness test, and clearing it early only",
+    "changes which expired entry a full cache evicts — both are expired,",
+    "so nothing outside the module can see the difference."
+  ],
+  "scenarios": [
+    {
+      "id": "missThenHit",
+      "name": "the second question about the same link is free",
+      "comment": [
+        "Reading a YouTube link costs a network round trip of roughly",
+        "three seconds, and the page asks twice: the options panel probes",
+        "it, then the version lookup wants the same facts."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "title": "probe-1",
+            "runs": 1
+          },
+          {
+            "title": "probe-1",
+            "runs": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sourceIsPartOfTheKey",
+      "name": "the same url under a different source is a different question",
+      "comment": [
+        "The source decides which formats are preferred, so the answer",
+        "is not interchangeable. A null source is spelled '-'."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "url": "a",
+          "source": null
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "title": "probe-1",
+            "runs": 1
+          },
+          {
+            "title": "probe-2",
+            "runs": 2
+          },
+          {
+            "title": "probe-1",
+            "runs": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "theTtlBoundaryIsExclusive",
+      "name": "an entry exactly as old as the time to live is too old",
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "waitMs": 300000
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "title": "probe-1",
+            "runs": 1
+          },
+          {
+            "title": "probe-2",
+            "runs": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "oneMillisecondInsideTheTtlHits",
+      "name": "a millisecond younger than the limit is still an answer",
+      "comment": [
+        "This pair is also what pins when an entry is stamped. The clock",
+        "moves on by one probe's worth of time while the probe runs, so",
+        "an entry stamped on the way in rather than on the way out is a",
+        "whole second older and this scenario misses instead of hitting."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "waitMs": 299999
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "title": "probe-1",
+            "runs": 1
+          },
+          {
+            "title": "probe-1",
+            "runs": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "aFailureIsNotRemembered",
+      "name": "a probe that failed is asked again rather than served",
+      "comment": [
+        "The entry is written after the await, so there is nothing to",
+        "write when the await throws. What the message says is jobs'",
+        "business; what the cache owes is that it left nothing behind."
+      ],
+      "stub": {
+        "failOn": 1
+      },
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "failed": true,
+            "runs": 1
+          },
+          {
+            "title": "probe-2",
+            "runs": 2
+          },
+          {
+            "title": "probe-2",
+            "runs": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "aRefreshKeepsItsOldPlace",
+      "name": "re-writing an expired key does not move it to the back",
+      "comment": [
+        "The trap, and the opposite of what lookup-cache does. A Map's set on a",
+        "key it already holds leaves that key where it is, so an entry refreshed",
+        "a moment ago is still the first one evicted when the cache fills.",
+        "",
+        "Getting this scenario to bite took a second attempt. The first version",
+        "refreshed the only entry in the cache, where deleting and re-inserting a",
+        "key changes nothing: the break came back green. A refresh is only",
+        "observable with a live neighbour to be ordered against, and the neighbour",
+        "has to be younger than the refreshed key by more than one probe, or it",
+        "expires alongside it and gets swept before the eviction can be seen."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "url": "k",
+          "source": "youtube"
+        },
+        {
+          "waitMs": 299000
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "url": "k",
+          "source": "youtube"
+        },
+        {
+          "fill": {
+            "count": 39,
+            "prefix": "u",
+            "source": "youtube"
+          }
+        },
+        {
+          "url": "a",
+          "source": "youtube"
+        },
+        {
+          "url": "k",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "title": "probe-1",
+            "runs": 1
+          },
+          {
+            "title": "probe-2",
+            "runs": 2
+          },
+          {
+            "title": "probe-3",
+            "runs": 3
+          },
+          {
+            "filled": 39,
+            "runs": 42
+          },
+          {
+            "title": "probe-2",
+            "runs": 42
+          },
+          {
+            "title": "probe-43",
+            "runs": 43
+          }
+        ]
+      }
+    },
+    {
+      "id": "theFortyFirstEvictsTheOldest",
+      "name": "a forty-first entry pushes the oldest one out",
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "fill": {
+            "count": 40,
+            "prefix": "u",
+            "source": "youtube"
+          }
+        },
+        {
+          "url": "extra",
+          "source": "youtube"
+        },
+        {
+          "url": "u0",
+          "source": "youtube"
+        },
+        {
+          "url": "u2",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "filled": 40,
+            "runs": 40
+          },
+          {
+            "title": "probe-41",
+            "runs": 41
+          },
+          {
+            "title": "probe-42",
+            "runs": 42
+          },
+          {
+            "title": "probe-3",
+            "runs": 42
+          }
+        ]
+      }
+    },
+    {
+      "id": "parallelCallersBothProbe",
+      "name": "two callers asking at once both pay",
+      "comment": [
+        "There is no single flight here: both read the cache before",
+        "either writes to it. Answered as a sorted pair, because which",
+        "of the two concurrent runs reaches the counter first is not",
+        "something either language decides the same way."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "parallel": [
+            {
+              "url": "a",
+              "source": "youtube"
+            },
+            {
+              "url": "a",
+              "source": "youtube"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "parallel": [
+              {
+                "title": "probe-1"
+              },
+              {
+                "title": "probe-2"
+              }
+            ],
+            "runs": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "theSecondEvictionTakesTheNextOldest",
+      "name": "a second eviction takes the next oldest, not the newest",
+      "comment": [
+        "The first eviction cannot tell a shift from a swap: both remove the",
+        "front. A swap then moves the last entry into the hole, so the second",
+        "eviction takes what was the newest. Found by a break round against",
+        "the Rust port, where an index map offers both and the cheaper one is",
+        "the wrong one; a JS Map has no such choice to get wrong, which is",
+        "exactly why the Rust needs this pinned."
+      ],
+      "clock": {
+        "base": 1700000000000,
+        "probeMs": 1000
+      },
+      "steps": [
+        {
+          "fill": {
+            "count": 40,
+            "prefix": "u",
+            "source": "youtube"
+          }
+        },
+        {
+          "url": "x",
+          "source": "youtube"
+        },
+        {
+          "url": "y",
+          "source": "youtube"
+        },
+        {
+          "url": "x",
+          "source": "youtube"
+        },
+        {
+          "url": "u1",
+          "source": "youtube"
+        }
+      ],
+      "expect": {
+        "answers": [
+          {
+            "filled": 40,
+            "runs": 40
+          },
+          {
+            "title": "probe-41",
+            "runs": 41
+          },
+          {
+            "title": "probe-42",
+            "runs": 42
+          },
+          {
+            "title": "probe-41",
+            "runs": 42
+          },
+          {
+            "title": "probe-43",
+            "runs": 43
+          }
+        ]
+      }
+    }
+  ]
+}

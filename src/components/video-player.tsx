@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowLeftIcon,
   ArrowsInIcon,
@@ -25,7 +23,7 @@ import { isAudioFileName } from "@/lib/validate";
 import { useMusicPlayer } from "./music-player";
 
 /** Which registry the id belongs to, which is all that differs between them. */
-export type PlayerKind = "job" | "compress" | "torrent";
+export type PlayerKind = "job" | "compress" | "convert" | "torrent";
 
 export type PlayerSource = {
   kind: PlayerKind;
@@ -45,12 +43,16 @@ export type PlayerSource = {
 const BASE_PATHS: Record<PlayerKind, string> = {
   job: "/api/jobs",
   compress: "/api/compress",
+  convert: "/api/convert",
   torrent: "/api/torrent",
 };
 
 /** How long the controls stay up after the pointer stops moving. */
 const IDLE_MS = 2600;
 const SKIP_SECONDS = 10;
+/** How long a drag along the bar has to rest before the film goes there. Each
+    place it goes to may have to be converted first. */
+const SEEK_REST_MS = 120;
 
 type PlayerApi = { play: (source: PlayerSource) => void };
 
@@ -130,17 +132,23 @@ function Viewer({
 
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
+  /** What the element says. Zero until it knows. */
+  const [loadedDuration, setLoadedDuration] = useState(0);
+  /** What the server read from the file, known from the start. */
+  const [plannedDuration, setPlannedDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [converting, setConverting] = useState(false);
+  /** Playing, but with nothing to show yet. */
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [idle, setIdle] = useState(false);
   /** Bumped on every sign of life, to restart the hide countdown. */
   const [stirred, setStirred] = useState(0);
 
+  const duration = loadedDuration || plannedDuration;
   const base = `${BASE_PATHS[source.kind]}/${source.id}`;
 
   // Asking first means a slow first frame can be explained rather than endured.
@@ -148,11 +156,12 @@ function Viewer({
     const controller = new AbortController();
     fetch(`${base}/playback`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mode?: string } | null) => {
+      .then((data: { mode?: string; duration?: number | null } | null) => {
         if (data?.mode === "transcode") setConverting(true);
+        setPlannedDuration(data?.duration ?? 0);
       })
       .catch(() => {
-        // Only a hint for the user; playback does not depend on it.
+        // Only hints for the user; playback does not depend on them.
       });
     return () => controller.abort();
   }, [base]);
@@ -181,14 +190,32 @@ function Viewer({
     else video.pause();
   }, []);
 
-  const skip = useCallback((delta: number) => {
+  /** Where the bar was last sent, until the film gets there. */
+  const headed = useRef<number | null>(null);
+  const seekTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(seekTimer.current), []);
+
+  const seek = useCallback((seconds: number) => {
     const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = Math.max(
-      0,
-      Math.min(video.duration || 0, video.currentTime + delta),
-    );
+    if (!video || video.seekable.length === 0) return;
+    const reachable = video.seekable.end(video.seekable.length - 1);
+    const target = Math.max(0, Math.min(reachable, seconds));
+    headed.current = target;
+    setPosition(target);
+    window.clearTimeout(seekTimer.current);
+    seekTimer.current = window.setTimeout(() => {
+      video.currentTime = target;
+    }, SEEK_REST_MS);
   }, []);
+
+  const skip = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      // From where it is going, so that five quick presses are five skips.
+      if (video) seek((headed.current ?? video.currentTime) + delta);
+    },
+    [seek],
+  );
 
   const nudgeVolume = useCallback((delta: number) => {
     const video = videoRef.current;
@@ -314,15 +341,35 @@ function Viewer({
         onPlaying={() => {
           setPlaying(true);
           setConverting(false);
+          setWaiting(false);
         }}
-        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => {
+        onWaiting={() => setWaiting(true)}
+        onCanPlay={() => setWaiting(false)}
+        onSeeked={(event) => {
+          // An earlier stop on the way does not count as having arrived.
+          const { currentTime } = event.currentTarget;
+          if (Math.abs(currentTime - (headed.current ?? currentTime)) < 1) {
+            headed.current = null;
+          }
+        }}
+        onTimeUpdate={(event) => {
+          if (headed.current === null) {
+            setPosition(event.currentTarget.currentTime);
+          }
+        }}
+        onDurationChange={(event) => {
           const value = event.currentTarget.duration;
-          setDuration(Number.isFinite(value) ? value : 0);
+          setLoadedDuration(Number.isFinite(value) ? value : 0);
         }}
         onProgress={(event) => {
-          const ranges = event.currentTarget.buffered;
-          setBuffered(ranges.length > 0 ? ranges.end(ranges.length - 1) : 0);
+          // After a jump there are several stretches. The one that matters is
+          // the one being played.
+          const { buffered: ranges, currentTime } = event.currentTarget;
+          let end = 0;
+          for (let i = 0; i < ranges.length; i += 1) {
+            if (ranges.start(i) <= currentTime + 0.5) end = ranges.end(i);
+          }
+          setBuffered(end);
         }}
         onError={() =>
           setError(
@@ -359,6 +406,15 @@ function Viewer({
         </button>
       ) : null}
 
+      {waiting && playing && !error ? (
+        <SpinnerGapIcon
+          size={34}
+          role="status"
+          aria-label="Loading"
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white/85 motion-safe:animate-spin"
+        />
+      ) : null}
+
       {converting && !playing && !error ? (
         <p className="absolute top-1/2 left-1/2 mt-16 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-[12.5px] text-white/80 backdrop-blur-sm">
           <SpinnerGapIcon size={14} className="motion-safe:animate-spin" />
@@ -390,11 +446,7 @@ function Viewer({
             position={position}
             duration={duration}
             buffered={buffered}
-            onSeek={(seconds) => {
-              const video = videoRef.current;
-              if (video) video.currentTime = seconds;
-              setPosition(seconds);
-            }}
+            onSeek={seek}
           />
 
           <div className="mt-3 flex items-center gap-1">

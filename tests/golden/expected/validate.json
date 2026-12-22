@@ -1,0 +1,1135 @@
+{
+  "module": "validate",
+  "source": "src/lib/validate.ts",
+  "cases": [
+    {
+      "fn": "isAudioFormat",
+      "args": [
+        "mp3"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFormat",
+      "args": [
+        "wav"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFormat",
+      "args": [
+        "source"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFormat",
+      "args": [
+        "best"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFormat",
+      "args": [
+        "h720"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h720"
+      ],
+      "ok": 720
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h1080"
+      ],
+      "ok": 1080
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h2160"
+      ],
+      "ok": 2160
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "720"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h0"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h-1"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "h720.5"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "hABC"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        ""
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseHeight",
+      "args": [
+        "best"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        144
+      ],
+      "ok": "144p"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        480
+      ],
+      "ok": "480p"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        720
+      ],
+      "ok": "720p"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        1080
+      ],
+      "ok": "1080p"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        1440
+      ],
+      "ok": "1440p"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        2160
+      ],
+      "ok": "4K"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        4320
+      ],
+      "ok": "8K"
+    },
+    {
+      "fn": "heightLabel",
+      "args": [
+        0
+      ],
+      "ok": "0p"
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        ""
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "   "
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        null
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        42
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+      ],
+      "ok": {
+        "kind": "torrent",
+        "url": "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "magnet:?xt=urn:btmh:1220caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9"
+      ],
+      "ok": {
+        "kind": "torrent",
+        "url": "magnet:?xt=urn:btmh:1220caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "MAGNET:?XT=URN:BTIH:ABC123"
+      ],
+      "ok": {
+        "kind": "torrent",
+        "url": "MAGNET:?XT=URN:BTIH:ABC123"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "magnet:?dn=no-hash-here"
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "That magnet link is missing its info hash."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        {
+          "__repeat": {
+            "s": "a",
+            "n": 4097
+          }
+        }
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "That link is too long."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://youtu.be/dQw4w9WgXcQ"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://youtu.be/dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://music.youtube.com/watch?v=dQw4w9WgXcQ"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://www.pinterest.com/pin/123456789/"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://www.pinterest.com/pin/123456789/",
+        "source": "pinterest"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://www.instagram.com/p/Cabcdefg/"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://www.instagram.com/p/Cabcdefg/",
+        "source": "instagram"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://www.tiktok.com/@user/video/7123456789"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://www.tiktok.com/@user/video/7123456789",
+        "source": "tiktok"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://x.com/user/status/123456789"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://x.com/user/status/123456789",
+        "source": "x"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://twitter.com/user/status/123456789"
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://twitter.com/user/status/123456789",
+        "source": "x"
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "https://example.com/video"
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Only YouTube, Pinterest, Instagram, TikTok and X links, magnets and .torrent links are supported."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "not a url at all"
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "That is not a valid link."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "ftp://example.com/file"
+      ],
+      "ok": {
+        "kind": "error",
+        "error": "Only http and https links are supported."
+      }
+    },
+    {
+      "fn": "classifyPaste",
+      "args": [
+        "  https://youtu.be/dQw4w9WgXcQ  "
+      ],
+      "ok": {
+        "kind": "source",
+        "url": "https://youtu.be/dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        ""
+      ],
+      "ok": {
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        null
+      ],
+      "ok": {
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": {
+        "error": "Paste a link first."
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        {
+          "__repeat": {
+            "s": "a",
+            "n": 2049
+          }
+        }
+      ],
+      "ok": {
+        "error": "That link is too long."
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      ],
+      "ok": {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        "https://youtu.be/dQw4w9WgXcQ"
+      ],
+      "ok": {
+        "url": "https://youtu.be/dQw4w9WgXcQ",
+        "source": "youtube"
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        "https://www.instagram.com/p/Cabcdefg/"
+      ],
+      "ok": {
+        "url": "https://www.instagram.com/p/Cabcdefg/",
+        "source": "instagram"
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        "https://example.com/video"
+      ],
+      "ok": {
+        "error": "Only YouTube, Pinterest, Instagram, TikTok and X links are supported."
+      }
+    },
+    {
+      "fn": "parseSourceUrl",
+      "args": [
+        "magnet:?xt=urn:btih:abc"
+      ],
+      "ok": {
+        "error": "Only http and https links are supported."
+      }
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        ""
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "1"
+      ],
+      "ok": "0:01"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "12"
+      ],
+      "ok": "0:12"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "123"
+      ],
+      "ok": "1:23"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "1234"
+      ],
+      "ok": "12:34"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "12345"
+      ],
+      "ok": "1:23:45"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "123456"
+      ],
+      "ok": "12:34:56"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "abc"
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "1:2"
+      ],
+      "ok": "0:12"
+    },
+    {
+      "fn": "maskTimecode",
+      "args": [
+        "1a2b3"
+      ],
+      "ok": "1:23"
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "0:00"
+      ],
+      "ok": 0
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "1:30"
+      ],
+      "ok": 90
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "59:59"
+      ],
+      "ok": 3599
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "1:60"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "60:00"
+      ],
+      "ok": 3600
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "1:2:3"
+      ],
+      "ok": 3723
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "90"
+      ],
+      "ok": 90
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        ""
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        null
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        42
+      ],
+      "ok": null
+    },
+    {
+      "fn": "parseTimecode",
+      "args": [
+        "abc"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "mp3"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "wav"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "source"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "best"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "h720"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "h"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        "nope"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isQuality",
+      "args": [
+        42
+      ],
+      "ok": false
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        0
+      ],
+      "ok": "0:00"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        1
+      ],
+      "ok": "0:01"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        59
+      ],
+      "ok": "0:59"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        60
+      ],
+      "ok": "1:00"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        61
+      ],
+      "ok": "1:01"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        599
+      ],
+      "ok": "9:59"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        3599
+      ],
+      "ok": "59:59"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        3600
+      ],
+      "ok": "1:00:00"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        3661
+      ],
+      "ok": "1:01:01"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        86399
+      ],
+      "ok": "23:59:59"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        1.4
+      ],
+      "ok": "0:01"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        1.6
+      ],
+      "ok": "0:02"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        -5
+      ],
+      "ok": "0:00"
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        null
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "formatDuration",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        0
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1
+      ],
+      "ok": "1 B"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1023
+      ],
+      "ok": "1023 B"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1024
+      ],
+      "ok": "1.0 KB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1536
+      ],
+      "ok": "1.5 KB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1048575
+      ],
+      "ok": "1024 KB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1048576
+      ],
+      "ok": "1.0 MB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1073741824
+      ],
+      "ok": "1.0 GB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        1099511627776
+      ],
+      "ok": "1024 GB"
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        -1
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        null
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "formatBytes",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": ""
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "normal name",
+        "fallback"
+      ],
+      "ok": "normal name"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "a/b:c*d?e",
+        "fallback"
+      ],
+      "ok": "a b c d e"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "...hidden",
+        "fallback"
+      ],
+      "ok": "hidden"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "   ",
+        "fallback"
+      ],
+      "ok": "fallback"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "",
+        "fallback"
+      ],
+      "ok": "fallback"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "a    b",
+        "fallback"
+      ],
+      "ok": "a b"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        {
+          "__repeat": {
+            "s": "x",
+            "n": 200
+          }
+        },
+        "fallback"
+      ],
+      "ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "fn": "safeFilename",
+      "args": [
+        "Bad Bunny — La Santa",
+        "fallback"
+      ],
+      "ok": "Bad Bunny — La Santa"
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "video.mp4"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "video.mkv"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "video.webm"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "audio.mp3"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "doc.txt"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "noextension"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        "VIDEO.MP4"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        ""
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPlayableFile",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "audio.mp3"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "audio.flac"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "audio.m4a"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "audio.wav"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "AUDIO.MP3"
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "video.mp4"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        "doc.txt"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        ""
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isAudioFileName",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    }
+  ]
+}

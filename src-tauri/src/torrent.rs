@@ -38,36 +38,39 @@
 //! up front so the user gets a readable error instead of an init failure, and
 //! confirms every path the torrent declares resolves inside the output root.
 
-use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
-use axum::Json;
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path as UrlPath, State};
-use axum::http::StatusCode;
-use axum::http::request::Parts;
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use base64::Engine as _;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use librqbit::api::TorrentIdOrHash;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, DhtSessionConfig,
     ListenerOptions, ManagedTorrent, Session, SessionOptions, TorrentStatsState,
     ValidatedTorrentMetaV1Info,
 };
-use serde::{Deserialize, Serialize};
-use tokio::net::TcpListener;
+use regex::Regex;
+use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::Mutex;
+use url::Url;
 
 /// Resolving a magnet means finding peers and asking them for the info dict,
 /// which can take a while on a cold swarm but should not hang a request.
 const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// A `.torrent` is normally a few hundred kilobytes; this is only here so a
-/// mistyped request cannot make the engine buffer something enormous.
-const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// mistaken file cannot make the engine hold something enormous.
+const MAX_TORRENT_BASE64: usize = 16 * 1024 * 1024;
+
+/// A v1 info hash is 40 hex characters, or the same 20 bytes in base32.
+static BTIH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^urn:btih:(?:[0-9a-fA-F]{40}|[A-Za-z2-7]{32})$").expect("BTIH is a valid pattern")
+});
 
 /// How many files one torrent may declare before we stop describing it. Well
 /// past any real release, and it bounds the work `check_layout` does on input
@@ -181,63 +184,74 @@ pub struct TorrentView {
     pub output_dir: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceBody {
-    /// A magnet link, or an http(s) URL pointing at a `.torrent`.
-    pub url: Option<String>,
-    /// A `.torrent` file's bytes, base64. Used by the drop zone in the UI.
-    pub torrent_base64: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SharingBody {
-    pub sharing: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PausedBody {
-    pub paused: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsBody {
-    pub seed_all: bool,
-}
-
 /// What the caller asked us to add, already turned into bytes or a URL.
-enum Source {
+#[derive(Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A magnet link, or an http(s) URL pointing at a `.torrent`.
     Url(String),
+    /// A `.torrent` file's bytes, from the drop zone in the UI.
     Bytes(Vec<u8>),
 }
 
 impl Source {
-    fn from_body(body: SourceBody) -> anyhow::Result<Self> {
-        if let Some(raw) = body.torrent_base64 {
-            let bytes = base64_decode(raw.trim()).context("that .torrent file is not valid")?;
-            if bytes.is_empty() {
-                bail!("that .torrent file is empty");
-            }
-            return Ok(Self::Bytes(bytes));
+    /// Reads whichever of the two shapes a request used, `url` or
+    /// `torrentBase64`, and refuses anything malformed here rather than halfway
+    /// down the engine.
+    pub fn parse(body: &Value) -> Result<Self, String> {
+        match body.get("torrentBase64").and_then(Value::as_str) {
+            Some(raw) => Self::from_file(raw),
+            None => Self::from_link(body.get("url").and_then(Value::as_str)),
+        }
+        .map_err(str::to_string)
+    }
+
+    fn from_file(raw: &str) -> Result<Self, &'static str> {
+        if raw.is_empty() {
+            return Err("That file is empty.");
+        }
+        if raw.len() > MAX_TORRENT_BASE64 {
+            return Err("That .torrent file is too big to be real.");
+        }
+        match base64_decode(raw) {
+            Some(bytes) if !bytes.is_empty() => Ok(Self::Bytes(bytes)),
+            _ => Err("That does not look like a .torrent file."),
+        }
+    }
+
+    /// Unlike the downloader there is no list of hosts here, and there should
+    /// not be: a tracker or an index can live anywhere, and the thing being
+    /// fetched is a bencoded file, not a page to be scraped. What is checked is
+    /// the shape — that a magnet carries a BitTorrent v1 info hash, and that a
+    /// link is http(s) — so nothing else ever reaches the engine.
+    fn from_link(raw: Option<&str>) -> Result<Self, &'static str> {
+        let trimmed = raw.unwrap_or_default().trim();
+        if trimmed.is_empty() {
+            return Err("Paste a magnet link or a .torrent link first.");
+        }
+        if trimmed.encode_utf16().count() > 4096 {
+            return Err("That link is too long.");
         }
 
-        let url = body.url.unwrap_or_default();
-        let url = url.trim();
-        if url.is_empty() {
-            bail!("paste a magnet link or a .torrent URL first");
+        let magnet = trimmed
+            .get(..7)
+            .is_some_and(|start| start.eq_ignore_ascii_case("magnet:"));
+        let parsed = Url::parse(trimmed);
+        if magnet {
+            let parsed = parsed.map_err(|_| "That is not a valid magnet link.")?;
+            let named = parsed
+                .query_pairs()
+                .any(|(key, value)| key == "xt" && BTIH.is_match(&value));
+            if !named {
+                return Err("That magnet link carries no BitTorrent info hash.");
+            }
+            return Ok(Self::Url(trimmed.to_string()));
         }
-        if url.len() > 4096 {
-            bail!("that link is too long");
+
+        let parsed = parsed.map_err(|_| "That is not a valid link.")?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err("Only magnet, http and https links are supported.");
         }
-        let supported =
-            url.starts_with("magnet:") || url.starts_with("http://") || url.starts_with("https://");
-        if !supported {
-            bail!("only magnet links and http(s) .torrent links are supported");
-        }
-        Ok(Self::Url(url.to_string()))
+        Ok(Self::Url(parsed.to_string()))
     }
 
     fn as_add_torrent(&self) -> AddTorrent<'_> {
@@ -248,33 +262,25 @@ impl Source {
     }
 }
 
-/// Minimal standard base64 decoder. librqbit pulls the `base64` crate in, but
-/// not as a dependency this crate may name, and one lookup table is cheaper
-/// than another entry in the lockfile.
-fn base64_decode(input: &str) -> anyhow::Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(input.len() / 4 * 3);
-    let mut acc: u32 = 0;
-    let mut bits = 0u32;
-    for byte in input.bytes() {
-        if byte == b'\r' || byte == b'\n' || byte == b'=' {
-            continue;
-        }
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => bail!("unexpected character in base64 input"),
-        };
-        acc = (acc << 6) | u32::from(value);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(u8::try_from((acc >> bits) & 0xff).expect("masked to one byte"));
-        }
-    }
-    Ok(out)
+/// Base64 as the browser produced it. Line breaks are allowed in it, and the
+/// padding is optional; nothing else is let through.
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    const LENIENT: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_allow_trailing_bits(true)
+            .with_decode_padding_mode(DecodePaddingMode::Indifferent),
+    );
+    let joined: String = input
+        .chars()
+        .filter(|found| !matches!(found, '\r' | '\n'))
+        .collect();
+    LENIENT.decode(joined).ok()
+}
+
+/// An info hash is the only id the routes accept, so it is checked as one.
+pub fn is_info_hash(value: &str) -> bool {
+    value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /* -------------------------------------------------------------------------- */
@@ -499,14 +505,12 @@ impl Engine {
         ))
     }
 
-    pub async fn preview(&self, source: SourceBody) -> anyhow::Result<PreviewView> {
-        let source = Source::from_body(source)?;
-        Ok(self.resolve(&source).await?.0)
+    pub async fn preview(&self, source: &Source) -> anyhow::Result<PreviewView> {
+        Ok(self.resolve(source).await?.0)
     }
 
-    pub async fn add(&self, source: SourceBody) -> anyhow::Result<TorrentView> {
-        let source = Source::from_body(source)?;
-        let (_, bytes) = self.resolve(&source).await?;
+    pub async fn add(&self, source: &Source) -> anyhow::Result<TorrentView> {
+        let (_, bytes) = self.resolve(source).await?;
 
         let mode = if self.seed_all() {
             Mode::Sharing
@@ -699,232 +703,11 @@ fn view_of(handle: &Arc<ManagedTorrent>, mode: Mode) -> TorrentView {
     }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Local HTTP surface                                                         */
-/* -------------------------------------------------------------------------- */
-
-struct ApiState {
-    engine: Arc<Engine>,
-    token: String,
-}
-
-/// Presence of the shared secret. The listener is on loopback, but any process
-/// on the machine can reach loopback, so the token is what actually scopes the
-/// engine to the Next.js server the shell started.
-struct Authorized;
-
-impl FromRequestParts<Arc<ApiState>> for Authorized {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &Arc<ApiState>,
-    ) -> Result<Self, Self::Rejection> {
-        let presented = parts
-            .headers
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default();
-
-        // Constant-time enough: both sides are fixed-length hex of our own
-        // making, and a length mismatch is the only early exit.
-        let expected = state.token.as_bytes();
-        let presented = presented.as_bytes();
-        let equal = presented.len() == expected.len()
-            && presented
-                .iter()
-                .zip(expected)
-                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-                == 0;
-
-        if equal {
-            Ok(Self)
-        } else {
-            Err(ApiError(StatusCode::UNAUTHORIZED, "not authorized".into()))
-        }
-    }
-}
-
-pub struct ApiError(StatusCode, String);
-
-impl ApiError {
-    fn bad_request(error: anyhow::Error) -> Self {
-        // `{:#}` keeps the whole anyhow context chain, which is where the
-        // useful half of a librqbit error lives.
-        Self(StatusCode::BAD_REQUEST, format!("{error:#}"))
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        #[derive(Serialize)]
-        struct Body {
-            error: String,
-        }
-        (self.0, Json(Body { error: self.1 })).into_response()
-    }
-}
-
-type ApiResult<T> = Result<Json<T>, ApiError>;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ListResponse {
-    status: EngineStatus,
-    torrents: Vec<TorrentView>,
-}
-
-async fn get_list(_: Authorized, State(state): State<Arc<ApiState>>) -> ApiResult<ListResponse> {
-    Ok(Json(ListResponse {
-        status: state.engine.status().await,
-        torrents: state.engine.list().await,
-    }))
-}
-
-async fn post_settings(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    Json(body): Json<SettingsBody>,
-) -> ApiResult<EngineStatus> {
-    state.engine.set_seed_all(body.seed_all);
-    Ok(Json(state.engine.status().await))
-}
-
-async fn post_preview(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    Json(body): Json<SourceBody>,
-) -> ApiResult<PreviewView> {
-    state
-        .engine
-        .preview(body)
-        .await
-        .map(Json)
-        .map_err(ApiError::bad_request)
-}
-
-async fn post_add(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    Json(body): Json<SourceBody>,
-) -> ApiResult<TorrentView> {
-    state
-        .engine
-        .add(body)
-        .await
-        .map(Json)
-        .map_err(ApiError::bad_request)
-}
-
-async fn post_sharing(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    UrlPath(hash): UrlPath<String>,
-    Json(body): Json<SharingBody>,
-) -> ApiResult<TorrentView> {
-    state
-        .engine
-        .set_sharing(&hash, body.sharing)
-        .await
-        .map(Json)
-        .map_err(ApiError::bad_request)
-}
-
-async fn post_paused(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    UrlPath(hash): UrlPath<String>,
-    Json(body): Json<PausedBody>,
-) -> ApiResult<TorrentView> {
-    state
-        .engine
-        .set_paused(&hash, body.paused)
-        .await
-        .map(Json)
-        .map_err(ApiError::bad_request)
-}
-
-#[derive(Serialize)]
-struct Acknowledged {
-    ok: bool,
-}
-
-async fn delete_torrent(
-    _: Authorized,
-    State(state): State<Arc<ApiState>>,
-    UrlPath(hash): UrlPath<String>,
-) -> ApiResult<Acknowledged> {
-    state
-        .engine
-        .forget(&hash)
-        .await
-        .map(|()| Json(Acknowledged { ok: true }))
-        .map_err(ApiError::bad_request)
-}
-
-pub struct Running {
-    pub address: SocketAddr,
-    pub token: String,
-    pub engine: Arc<Engine>,
-}
-
-impl Running {
-    pub fn base_url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.address.port())
-    }
-}
-
-/// Binds a loopback port and serves the engine on it. The returned future runs
-/// the server; the [`Running`] handle carries the address and token the Next.js
-/// server needs, and is available before the future is polled so the child
-/// process can be given them.
-pub async fn serve(root: PathBuf) -> anyhow::Result<(Running, impl Future<Output = ()>)> {
-    let engine = Arc::new(Engine::new(root));
-    let token = format!(
-        "{}{}",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
-    );
-
-    let state = Arc::new(ApiState {
-        engine: engine.clone(),
-        token: token.clone(),
-    });
-
-    let app = axum::Router::new()
-        .route("/torrents", get(get_list).post(post_add))
-        .route("/torrents/{hash}", axum::routing::delete(delete_torrent))
-        .route("/torrents/{hash}/sharing", post(post_sharing))
-        .route("/torrents/{hash}/paused", post(post_paused))
-        .route("/preview", post(post_preview))
-        .route("/settings", post(post_settings))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .with_state(state);
-
-    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
-        .await
-        .context("could not bind a loopback port for the torrent engine")?;
-    let address = listener.local_addr()?;
-
-    let running = Running {
-        address,
-        token,
-        engine,
-    };
-    let server = async move {
-        if let Err(error) = axum::serve(listener, app).await {
-            eprintln!("pullbox: torrent engine stopped: {error}");
-        }
-    };
-    Ok((running, server))
-}
-
 /// Where torrents are written.
 ///
-/// Deliberately a sibling of the folder the Next.js server owns rather than a
-/// child of it: that server indexes every directory under its own output root
-/// and expires the ones it put there, and torrent content is not its to sweep.
+/// Deliberately a sibling of the downloads folder rather than a child of it:
+/// the job registry adopts every directory under its own root and expires the
+/// ones it put there, and torrent content is not its to sweep.
 pub fn default_output_dir(home: &Path) -> PathBuf {
     if let Some(configured) = std::env::var_os("PULLBOX_TORRENT_DIR")
         .map(PathBuf::from)
@@ -974,6 +757,51 @@ mod tests {
     #[test]
     fn base64_round_trips_known_value() {
         assert_eq!(base64_decode("ZDE6YWRl").unwrap(), b"d1:ade".to_vec());
-        assert!(base64_decode("!!!").is_err());
+        assert_eq!(base64_decode("ZDE6\r\nYWRl").unwrap(), b"d1:ade".to_vec());
+        assert!(base64_decode("!!!").is_none());
+    }
+
+    #[test]
+    fn a_link_has_to_name_a_torrent() {
+        let ask = |url: &str| Source::parse(&serde_json::json!({ "url": url }));
+        let hash = "a".repeat(40);
+
+        let magnet = format!("magnet:?xt=urn:btih:{hash}&dn=x");
+        assert_eq!(ask(&format!("  {magnet} ")), Ok(Source::Url(magnet)));
+        assert_eq!(
+            ask("https://example.org/a.torrent"),
+            Ok(Source::Url("https://example.org/a.torrent".into()))
+        );
+
+        let refused = |url: &str| ask(url).unwrap_err();
+        assert_eq!(refused(""), "Paste a magnet link or a .torrent link first.");
+        assert_eq!(
+            refused("magnet:?dn=x"),
+            "That magnet link carries no BitTorrent info hash."
+        );
+        assert_eq!(refused("nonsense"), "That is not a valid link.");
+        assert_eq!(
+            refused("file:///etc/passwd"),
+            "Only magnet, http and https links are supported."
+        );
+        assert_eq!(refused(&"a".repeat(4097)), "That link is too long.");
+    }
+
+    #[test]
+    fn a_dropped_file_has_to_be_base64() {
+        let ask = |raw: &str| Source::parse(&serde_json::json!({ "torrentBase64": raw }));
+        assert_eq!(ask("ZDE6YWRl"), Ok(Source::Bytes(b"d1:ade".to_vec())));
+        assert_eq!(ask("").unwrap_err(), "That file is empty.");
+        assert_eq!(
+            ask("not base64!").unwrap_err(),
+            "That does not look like a .torrent file."
+        );
+    }
+
+    #[test]
+    fn an_info_hash_is_forty_hex_digits() {
+        assert!(is_info_hash(&"aF".repeat(20)));
+        assert!(!is_info_hash(&"a".repeat(39)));
+        assert!(!is_info_hash(&"g".repeat(40)));
     }
 }

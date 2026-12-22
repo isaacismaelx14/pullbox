@@ -1,13 +1,10 @@
-"use client";
-
 import { CaretRightIcon, ToolboxIcon } from "@phosphor-icons/react";
 import { useId } from "react";
 import { FocusChoices } from "./focus-choices";
 import { ExternalToolsSection } from "./tool-install-ui";
 import { Sheet } from "./sheet";
 import { TOOLS, type Tool } from "./tools";
-import type { Focus } from "@/lib/preferences";
-import type { ToolReport } from "@/lib/tools";
+import type { Focus, ToolReport } from "@/lib/api-types";
 
 /**
  * Where the tools the focus left out of the nav live, plus the focus itself.

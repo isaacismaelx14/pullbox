@@ -1,4 +1,1 @@
-allowBuilds:
-  sharp: false
-  unrs-resolver: false
 nodeLinker: hoisted

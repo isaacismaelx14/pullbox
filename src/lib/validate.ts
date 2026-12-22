@@ -324,9 +324,7 @@ export function isPlayableFile(fileName: string | null | undefined): boolean {
 }
 
 /**
- * Containers Pullbox treats as music rather than video. Lives here, not in
- * lib/music.ts, because the player has to make this call in the browser and
- * that module reaches for node's path and ffprobe.
+ * Containers Pullbox treats as music rather than video.
  */
 export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
   ".mp3",

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   createContext,
   useCallback,
@@ -15,7 +13,7 @@ import type {
   PreviewView,
   Snapshot,
   TorrentView,
-} from "@/lib/torrent";
+} from "@/lib/api-types";
 
 /** What was pasted, dropped or picked, in the shape the routes accept. */
 export type TorrentBody = { url: string } | { torrentBase64: string };

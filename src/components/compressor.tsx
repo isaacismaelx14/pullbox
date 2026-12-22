@@ -1,19 +1,14 @@
-"use client";
-
 import {
   ArrowsInSimpleIcon,
-  FilmSlateIcon,
   FolderOpenIcon,
   PlayIcon,
   ScissorsIcon,
   SpinnerGapIcon,
   TrashIcon,
-  UploadSimpleIcon,
   WarningCircleIcon,
-  XIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CompressJobView } from "@/lib/compress";
+import type { CompressJobView } from "@/lib/api-types";
 import {
   estimateBytes,
   HEIGHT_CAPS,
@@ -28,51 +23,11 @@ import {
   maskTimecode,
   parseTimecode,
 } from "@/lib/validate";
+import { codecLabel, sendVideo } from "@/lib/video-file";
 import { Field, inputClass, Segmented } from "./ui";
 import { ProgressBar } from "./ui";
+import { VideoDropzone, VideoPreview } from "./video-picker";
 import { usePlayer } from "./video-player";
-
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
-
-/** Names ffmpeg is happy with, used when the browser reports no MIME type. */
-const EXTENSION_TYPES: Record<string, string> = {
-  ".mp4": "video/mp4",
-  ".m4v": "video/mp4",
-  ".mov": "video/quicktime",
-  ".mkv": "video/x-matroska",
-  ".webm": "video/webm",
-  ".avi": "video/x-msvideo",
-  ".mpg": "video/mpeg",
-  ".mpeg": "video/mpeg",
-  ".ts": "video/mp2t",
-  ".wmv": "video/x-ms-wmv",
-  ".flv": "video/x-flv",
-  ".3gp": "video/3gpp",
-  ".ogv": "video/ogg",
-};
-
-function videoTypeOf(file: File): string | null {
-  if (file.type.toLowerCase().startsWith("video/")) return file.type;
-  const dot = file.name.lastIndexOf(".");
-  if (dot === -1) return null;
-  return EXTENSION_TYPES[file.name.slice(dot).toLowerCase()] ?? null;
-}
-
-/** Codec names as ffprobe reports them, said the way a person would say them. */
-const CODEC_LABELS: Record<string, string> = {
-  h264: "H.264",
-  avc1: "H.264",
-  hevc: "H.265",
-  h265: "H.265",
-  vp9: "VP9",
-  vp8: "VP8",
-  av1: "AV1",
-  mpeg4: "MPEG-4",
-};
-
-function codecLabel(codec: string): string {
-  return CODEC_LABELS[codec.toLowerCase()] ?? codec.toUpperCase();
-}
 
 const TIMECODE_ERROR = "Minutes and seconds go up to 59.";
 
@@ -125,7 +80,6 @@ export function Compressor() {
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(
     null,
   );
-  const [dragging, setDragging] = useState(false);
 
   const { play: openPlayer } = usePlayer();
 
@@ -140,7 +94,6 @@ export function Compressor() {
   const [trimStart, setTrimStart] = useState("");
   const [trimEnd, setTrimEnd] = useState("");
 
-  const inputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<EventSource | null>(null);
   const uploadRef = useRef<AbortController | null>(null);
 
@@ -182,16 +135,6 @@ export function Compressor() {
   }, []);
 
   const upload = useCallback(async (chosen: File) => {
-    const type = videoTypeOf(chosen);
-    if (!type) {
-      setError("That is not a video file.");
-      return;
-    }
-    if (chosen.size > MAX_UPLOAD_BYTES) {
-      setError("That file is over the 4 GB limit.");
-      return;
-    }
-
     setUploading(true);
     setError(null);
 
@@ -199,20 +142,11 @@ export function Compressor() {
     uploadRef.current = controller;
 
     try {
-      const res = await fetch("/api/compress", {
-        method: "POST",
-        headers: {
-          "Content-Type": type,
-          // A header cannot carry an accent, so the name goes over encoded.
-          "x-pullbox-filename": encodeURIComponent(chosen.name),
-        },
-        body: chosen,
-        signal: controller.signal,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not read that file.");
-
-      const incoming = data.job as CompressJobView;
+      const incoming = (await sendVideo(
+        "/api/compress",
+        chosen,
+        controller.signal,
+      )) as CompressJobView;
       setJob(incoming);
       if (incoming.settings) setPercent(incoming.settings.percent);
     } catch (err) {
@@ -224,8 +158,7 @@ export function Compressor() {
     }
   }, []);
 
-  function accept(chosen: File | null | undefined) {
-    if (!chosen) return;
+  function accept(chosen: File) {
     streamRef.current?.close();
     streamRef.current = null;
     uploadRef.current?.abort();
@@ -250,7 +183,6 @@ export function Compressor() {
     setJob(null);
     setPicked(null);
     setError(null);
-    if (inputRef.current) inputRef.current.value = "";
 
     if (id) {
       await fetch(`/api/compress/${id}`, { method: "DELETE" }).catch(() => {});
@@ -373,86 +305,22 @@ export function Compressor() {
         </div>
       ) : null}
 
-      <input
-        ref={inputRef}
-        id="compress-file"
-        type="file"
-        accept="video/*"
-        className="sr-only"
-        onChange={(event) => accept(event.target.files?.[0])}
-      />
-
-      {!picked ? (
-        <label
-          htmlFor="compress-file"
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            accept(event.dataTransfer.files?.[0]);
-          }}
-          className={[
-            "flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-dashed px-6 py-16 text-center transition-colors",
-            dragging
-              ? "border-accent bg-surface"
-              : "border-line bg-surface hover:border-muted",
-          ].join(" ")}
-        >
-          <UploadSimpleIcon size={26} className="text-muted" aria-hidden />
-          <span className="text-[15px] font-medium text-ink">
-            Drop a video here
-          </span>
-          <span className="text-[13px] text-muted">
-            Or click to browse. Up to 4 GB, stays on this machine.
-          </span>
-        </label>
-      ) : null}
-
-      {/* The preview is live from the moment the file is picked, long before
-          the server has seen a byte of it. */}
       {picked ? (
-        <div className="overflow-hidden rounded-card border border-line bg-surface">
-          <video
-            key={picked.url}
-            src={picked.url}
-            controls
-            playsInline
-            preload="metadata"
-            className="block max-h-[52vh] w-full bg-canvas"
-          />
-          <div className="flex items-center gap-3 border-t border-line px-3.5 py-2.5">
-            <FilmSlateIcon
-              size={16}
-              className="shrink-0 text-muted"
-              aria-hidden
-            />
-            <p
-              className="min-w-0 flex-1 truncate text-[13.5px] text-ink"
-              title={picked.file.name}
-            >
-              {picked.file.name}
-            </p>
-            <button
-              type="button"
-              onClick={reset}
-              aria-label="Remove this video"
-              className="shrink-0 rounded-[8px] p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-            >
-              <XIcon size={16} weight="bold" />
-            </button>
-          </div>
-        </div>
-      ) : null}
+        <VideoPreview
+          key={picked.url}
+          url={picked.url}
+          name={picked.file.name}
+          onRemove={reset}
+        />
+      ) : (
+        <VideoDropzone id="compress-file" onPick={accept} />
+      )}
 
       {uploading ? (
         <div className="flex flex-col gap-2">
           <ProgressBar percent={null} indeterminate />
           <p className="text-[12.5px] text-muted">
-            Uploading and reading the file. The preview above already works.
+            Uploading and reading the file.
           </p>
         </div>
       ) : null}

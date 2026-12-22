@@ -1,0 +1,605 @@
+{
+  "module": "compress-presets",
+  "source": "src/lib/compress-presets.ts",
+  "cases": [
+    {
+      "fn": "codecFamily",
+      "args": [
+        "h264"
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "avc1"
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "libx264"
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "mpeg4"
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "hevc"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "h265"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "hvc1"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "vp9"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "vp09"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "av1"
+      ],
+      "ok": "av1"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "av01"
+      ],
+      "ok": "av1"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "HEVC"
+      ],
+      "ok": "efficient"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "AV1"
+      ],
+      "ok": "av1"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        "unknown"
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "codecFamily",
+      "args": [
+        ""
+      ],
+      "ok": "baseline"
+    },
+    {
+      "fn": "presetsFor",
+      "args": [
+        "h264"
+      ],
+      "ok": [
+        {
+          "id": "same",
+          "label": "Same quality",
+          "percent": 50,
+          "note": "Visually identical for almost any footage."
+        },
+        {
+          "id": "smaller",
+          "label": "Smaller",
+          "percent": 35,
+          "note": "A little softer on fine detail."
+        },
+        {
+          "id": "smallest",
+          "label": "Smallest",
+          "percent": 25,
+          "note": "Visible loss on detailed footage."
+        }
+      ]
+    },
+    {
+      "fn": "presetsFor",
+      "args": [
+        "hevc"
+      ],
+      "ok": [
+        {
+          "id": "same",
+          "label": "Same quality",
+          "percent": 80,
+          "note": "About as close as H.265 can stay to an already efficient source."
+        },
+        {
+          "id": "smaller",
+          "label": "Smaller",
+          "percent": 56,
+          "note": "Noticeably softer, because there is less slack to reclaim."
+        },
+        {
+          "id": "smallest",
+          "label": "Smallest",
+          "percent": 40,
+          "note": "Clear loss. This source was not carrying spare bitrate."
+        }
+      ]
+    },
+    {
+      "fn": "presetsFor",
+      "args": [
+        "av1"
+      ],
+      "ok": [
+        {
+          "id": "same",
+          "label": "Same quality",
+          "percent": 90,
+          "note": "Barely any saving. AV1 already beats H.265 at this bitrate."
+        },
+        {
+          "id": "smaller",
+          "label": "Smaller",
+          "percent": 63,
+          "note": "Some saving, paid for with quality this source did not need to lose."
+        },
+        {
+          "id": "smallest",
+          "label": "Smallest",
+          "percent": 45,
+          "note": "Real loss for a modest saving. Rarely worth it on AV1."
+        }
+      ]
+    },
+    {
+      "fn": "presetsFor",
+      "args": [
+        "mpeg4"
+      ],
+      "ok": [
+        {
+          "id": "same",
+          "label": "Same quality",
+          "percent": 50,
+          "note": "Visually identical for almost any footage."
+        },
+        {
+          "id": "smaller",
+          "label": "Smaller",
+          "percent": 35,
+          "note": "A little softer on fine detail."
+        },
+        {
+          "id": "smallest",
+          "label": "Smallest",
+          "percent": 25,
+          "note": "Visible loss on detailed footage."
+        }
+      ]
+    },
+    {
+      "fn": "defaultPercent",
+      "args": [
+        "h264"
+      ],
+      "ok": 50
+    },
+    {
+      "fn": "defaultPercent",
+      "args": [
+        "hevc"
+      ],
+      "ok": 80
+    },
+    {
+      "fn": "defaultPercent",
+      "args": [
+        "av1"
+      ],
+      "ok": 90
+    },
+    {
+      "fn": "defaultPercent",
+      "args": [
+        "mpeg4"
+      ],
+      "ok": 50
+    },
+    {
+      "fn": "sourceCaveat",
+      "args": [
+        "h264"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "sourceCaveat",
+      "args": [
+        "hevc"
+      ],
+      "ok": "This file is already efficiently encoded, so the savings will be modest."
+    },
+    {
+      "fn": "sourceCaveat",
+      "args": [
+        "av1"
+      ],
+      "ok": "This file is already AV1, which is more efficient than H.265. Compressing it will likely gain little or nothing."
+    },
+    {
+      "fn": "sourceCaveat",
+      "args": [
+        "mpeg4"
+      ],
+      "ok": null
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        2160
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        1440
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        1080
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        720
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        480
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        360
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        1081
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        0
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        "1080"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isHeightCap",
+      "args": [
+        1080
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        10
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        55
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        100
+      ],
+      "ok": true
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        9
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        101
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        0
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        -1
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        10.5
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        null
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        {
+          "__undefined": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        "50"
+      ],
+      "ok": false
+    },
+    {
+      "fn": "isPercent",
+      "args": [
+        true
+      ],
+      "ok": false
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        120
+      ],
+      "ok": 46920000
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        100,
+        120
+      ],
+      "ok": 76920000
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        10,
+        120
+      ],
+      "ok": 9420000
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": null,
+          "audioBitrate": null
+        },
+        60,
+        120
+      ],
+      "ok": 45000000
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 0,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        120
+      ],
+      "ok": null
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": -1,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        120
+      ],
+      "ok": null
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        0
+      ],
+      "ok": null
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 5000000,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        -5
+      ],
+      "ok": null
+    },
+    {
+      "fn": "estimateBytes",
+      "args": [
+        {
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "duration": 120,
+          "bitrate": 1,
+          "sizeBytes": 78000000,
+          "audioCodec": "aac",
+          "audioBitrate": 128000
+        },
+        60,
+        1
+      ],
+      "ok": 16000
+    }
+  ]
+}

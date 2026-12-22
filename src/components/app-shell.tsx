@@ -1,5 +1,3 @@
-"use client";
-
 import { ToolboxIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { FocusOnboarding } from "./focus-onboarding";
@@ -8,8 +6,7 @@ import { ToolSetup } from "./tool-setup";
 import { ToolsSheet } from "./tools-sheet";
 import { NAV_TOOLS, TOOLS, TOOL_ORDER, ToolPanel, type Tool } from "./tools";
 import { PlayerProvider } from "./video-player";
-import type { Focus } from "@/lib/preferences";
-import type { ToolReport } from "@/lib/tools";
+import type { Focus, ToolReport } from "@/lib/api-types";
 
 /**
  * The window.

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowClockwiseIcon,
   CheckIcon,
@@ -18,8 +16,7 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRefreshOnFocus } from "./use-refresh-on-focus";
-import type { AudioTags, MusicTrack } from "@/lib/music";
-import type { Suggestion } from "@/lib/musicbrainz";
+import type { AudioTags, MusicTrack, Suggestion } from "@/lib/api-types";
 import { formatBytes, formatDuration } from "@/lib/validate";
 import { isPlatformCategory, parseTrackName } from "@/lib/track-name";
 import { toPlayerTrack, useMusicPlayer } from "./music-player";
@@ -178,7 +175,6 @@ function CoverArt({
   return (
     // Served straight off disk by a local route, so the image optimiser has
     // nothing to add and would only keep a second copy of every cover.
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={`/api/music/${trackId}/cover?v=${nonce}`}
       alt=""
@@ -213,7 +209,6 @@ function SuggestionRow({
   return (
     <li className="flex items-center gap-2.5 rounded-control border border-line bg-surface-2 p-2">
       {showCover ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={suggestion.coverUrl ?? ""}
           alt=""

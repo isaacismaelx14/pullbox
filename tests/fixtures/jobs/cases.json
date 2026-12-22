@@ -1,0 +1,3476 @@
+{
+  "$comment": [
+    "Characterization scenarios for src/lib/jobs.ts and src-tauri/src/jobs.rs.",
+    "Both languages run this same file, so a port cannot quietly disagree.",
+    "",
+    "yt-dlp is replaced by stub-yt-dlp.sh, which answers the metadata probe from",
+    "the scenario, prints the progress lines it is given, writes a file where the",
+    "output template points, and records every argv it was handed. For this",
+    "module the argv IS the behaviour: which format selector, which sort, which",
+    "container, and whether an environment variable could ever reach the command",
+    "line as a flag. Twelve scenarios pin it in full; the rest say so with",
+    "\"argv\": false, because repeating it in fifty-nine would bury the question",
+    "each one is really asking.",
+    "",
+    "Every expectation here was derived by reading the module's own reasoning,",
+    "never by running it and recording the answer. Recording would pin whatever",
+    "the code does today, bugs and all, and this file has to be able to disagree",
+    "with the code to be worth running.",
+    "",
+    "Checks deliberately left uncovered, each because something else already",
+    "refuses the value and a scenario that cannot fail would only look like",
+    "coverage:",
+    "",
+    "  - numberOrNull's explicit \"None\". Number(\"None\") is NaN and the finite",
+    "    check refuses it anyway, in both languages.",
+    "",
+    "  - sweepOldJobs sparing a job that is still downloading. Loading the index",
+    "    turns every such job into a failure before the sweep ever sees one, so",
+    "    that branch is only reachable from a sweep a new job triggers while",
+    "    another is in flight, which no scenario here can arrange without",
+    "    waiting on two real processes.",
+    "",
+    "Also uncovered, for want of a seam rather than by choice: the thirty-minute",
+    "job timeout and the thirty-second probe timeout, both wall-clock; the",
+    "two-at-a-time queue; the zip bundling, which needs the system zip; and",
+    "revealJob, which spawns the platform's file manager."
+  ],
+  "scenarios": [
+    {
+      "id": "aBestVideoAsksForTheRichestRendition",
+      "name": "a best-quality video asks for the richest rendition, not the lightest",
+      "comment": [
+        "yt-dlp's default sort ranks codec above bitrate and prefers AV1. Since",
+        "AV1 is the most efficient codec, at any one resolution that always lands",
+        "on the smallest rendition, so \"best\" quietly meant \"lightest\": 1080p AV1",
+        "at 1.3 Mbps over the 1080p AVC1 at 5 Mbps sitting right next to it."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aHeightCapFallsBackToWhateverFits",
+      "name": "a height cap falls back to whatever fits when nothing matches it",
+      "comment": [
+        "The second half of the selector has no cap, so a video that only exists",
+        "above the asked height still downloads rather than failing."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "h1080",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "h1080",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aContainerListRatherThanOne",
+      "name": "the container is a list, so the extension never lies about the codec",
+      "comment": [
+        "yt-dlp takes the first one that can hold the streams. H.264 and AAC still",
+        "land in mp4, while VP9 and Opus, which every rung above 1080p uses, go to",
+        "mkv where they belong. Forcing mp4 on them was valid but dishonest",
+        "packaging: QuickTime got as far as reading the track list before giving up."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "h2160",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mkv",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "h2160",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mkv",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mkv"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*[height<=2160]+ba/b[height<=2160]/bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "tiktokRanksH264AheadOfBitrate",
+      "name": "TikTok ranks H.264 ahead of bitrate, and drops the watermark",
+      "comment": [
+        "TikTok serves the same clip twice over: an H.264 rendition and an HEVC",
+        "one at the same resolution, a few kbit/s apart. res,br picks the HEVC,",
+        "which is the rendition QuickTime refuses, for a difference nobody can see.",
+        "Elsewhere the codec marks a real quality tier, so this stays local."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "tiktok",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "tiktok",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*[format_id!=download]+ba/b[format_id!=download]/bv*[format_id!=download]+ba/b[format_id!=download]",
+            "-S",
+            "res,vcodec:h264,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "tiktokWithACapCarriesBothFilters",
+      "name": "a capped TikTok download carries both filters, and falls back to one",
+      "comment": [
+        "The fallback drops the height but keeps the watermark exclusion, because",
+        "the watermarked rendition is never what was wanted at any resolution."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "tiktok",
+        "quality": "h720",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "tiktok",
+          "quality": "h720",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*[height<=720][format_id!=download]+ba/b[height<=720][format_id!=download]/bv*[format_id!=download]+ba/b[format_id!=download]",
+            "-S",
+            "res,vcodec:h264,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anMp3PullsAudioOnlyAndTagsIt",
+      "name": "an mp3 pulls an audio-only stream and tags it",
+      "comment": [
+        "Audio modes pull an audio-only stream, so no video is ever transferred."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "mp3",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp3",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "mp3",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp3"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "ba/b",
+            "-x",
+            "--audio-format",
+            "mp3",
+            "--audio-quality",
+            "0",
+            "--embed-metadata",
+            "--embed-thumbnail",
+            "--no-simulate",
+            "--no-quiet",
+            "--print",
+            "after_move:pbxmeta|%(.{track,artist,album,release_year,genre})j",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aWavIsLeftBare",
+      "name": "a wav is left bare, because there is nowhere to put the tags",
+      "comment": [
+        "WAV has no standard tag or picture block, and asking yt-dlp to embed into",
+        "one produces warnings and no tags, so this branch stays bare and the",
+        "Music tool says why."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "wav",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.wav",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "wav",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.wav",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.wav"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "ba/b",
+            "-x",
+            "--audio-format",
+            "wav",
+            "--no-simulate",
+            "--no-quiet",
+            "--print",
+            "after_move:pbxmeta|%(.{track,artist,album,release_year,genre})j",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "sourceAudioIsLeftAsDelivered",
+      "name": "source audio is left exactly as delivered",
+      "comment": [
+        "The source is already lossy, so re-encoding it would only add a second",
+        "generation."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "source",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.m4a",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "source",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.m4a",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.m4a"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "ba/b",
+            "-x",
+            "--audio-format",
+            "best",
+            "--embed-metadata",
+            "--embed-thumbnail",
+            "--no-simulate",
+            "--no-quiet",
+            "--print",
+            "after_move:pbxmeta|%(.{track,artist,album,release_year,genre})j",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aClipIsCutAtKeyframes",
+      "name": "a clip is cut with keyframes forced at the cuts",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": {
+          "start": 10,
+          "end": 40
+        },
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": {
+            "start": 10,
+            "end": 40
+          },
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--download-sections",
+            "*10-40",
+            "--force-keyframes-at-cuts",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aCookieBrowserOnTheListIsPassedThrough",
+      "name": "a cookie browser on the list is passed through",
+      "comment": [
+        "YouTube intermittently answers \"Please sign in\" to unauthenticated",
+        "clients. Pointing this at a local browser profile is yt-dlp's documented",
+        "remedy, and it also unlocks age-restricted items."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "Firefox"
+      },
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "--cookies-from-browser",
+            "firefox",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aCookieBrowserNotOnTheListIsDropped",
+      "name": "a cookie browser that is not on the list is dropped entirely",
+      "comment": [
+        "Matched against a fixed list so the value can never inject extra flags.",
+        "This is the only thing standing between an environment variable and",
+        "yt-dlp's command line."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "firefox --exec rm"
+      },
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "whaleIsOnThisListEvenThoughGalleryDoesNotHaveIt",
+      "name": "whale is on this list, even though the gallery one does not carry it",
+      "comment": [
+        "The two allowlists are not the same list, and reusing one for the other",
+        "would silently drop a browser yt-dlp accepts. Written down because the",
+        "difference is invisible from either file alone."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "whale"
+      },
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"],
+        "argv": [
+          [
+            "--no-playlist",
+            "--no-warnings",
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "pbx|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            "--no-part",
+            "--cookies-from-browser",
+            "whale",
+            "-o",
+            "<root>/<id>/%(title).100B [%(id)s].%(ext)s",
+            "-f",
+            "bv*+ba/b",
+            "-S",
+            "res,br",
+            "--merge-output-format",
+            "mp4/mkv",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aSingleVideoIsReadWithItsWholeLadder",
+      "name": "a single video is read with its whole format ladder",
+      "comment": [
+        "--flat-playlist is what makes the question cheap. It costs a single video",
+        "nothing: yt-dlp still answers with the full format ladder, while a list",
+        "comes back as titles and ids instead of several hundred extractions.",
+        "",
+        "The ladder carries one rendition per decision the reader makes: an",
+        "audio-only format, a storyboard with a size but no codec, a height of zero,",
+        "both spellings of H.264, a rendition whose total rate beats its video rate,",
+        "one that reports no rate at all, and two at one height that tie."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"duration\": 212, \"uploader\": \"A channel\", \"extractor_key\": \"Youtube\", \"thumbnail\": \"https://example.test/thumb.jpg\", \"formats\": [{\"vcodec\": \"none\", \"acodec\": \"mp4a.40.2\", \"tbr\": 128, \"height\": 1080}, {\"format_id\": \"sb0\", \"vcodec\": \"none\", \"acodec\": \"none\", \"width\": 160, \"height\": 90}, {\"vcodec\": \"avc1.640028\", \"height\": 1080, \"vbr\": 5000}, {\"vcodec\": \"av01.0.08M.08\", \"height\": 1080, \"vbr\": 1300}, {\"vcodec\": \"vp9\", \"height\": 2160, \"vbr\": 12000}, {\"vcodec\": \"avc1.4d401f\", \"height\": 720, \"tbr\": 2500}, {\"vcodec\": \"vp9\", \"height\": 0, \"vbr\": 900}, {\"vcodec\": \"h264\", \"height\": 480, \"vbr\": 1200}, {\"vcodec\": \"vp9\", \"height\": 480, \"vbr\": 1100, \"tbr\": 9999}, {\"vcodec\": \"vp9\", \"height\": 720}, {\"vcodec\": \"avc1.4d401e\", \"height\": 360, \"vbr\": 800}, {\"vcodec\": \"vp9\", \"height\": 360, \"vbr\": 800}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": "https://example.test/thumb.jpg",
+          "duration": 212,
+          "uploader": "A channel",
+          "extractor": "Youtube",
+          "heights": [2160, 1080, 720, 480, 360],
+          "appleNative": [1080, 720, 480, 360],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theRichestRenditionAtEachHeightDecidesTheBadge",
+      "name": "the badge describes the rendition the download would actually fetch",
+      "comment": [
+        "The second list is derived rather than assumed: whichever rendition the",
+        "download would pick at a given height, its codec is what the file will",
+        "really contain. YouTube stops offering H.264 above 1080p, which is why a",
+        "4K download is VP9 or AV1 and QuickTime refuses it."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"formats\": [{\"vcodec\": \"hev1.1.6.L93\", \"height\": 1080, \"vbr\": 2200}, {\"vcodec\": \"avc1.640028\", \"height\": 1080, \"vbr\": 2000}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [1080],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "tiktokTurnsTheSameLadderIntoAnAppleNativeOne",
+      "name": "the same ladder reads as Apple-native on TikTok, because the sort differs",
+      "comment": [
+        "TikTok offers both codecs at one resolution, so preferH264 decides. This",
+        "is the same formats array as the scenario above it, read for a different",
+        "source: if the two sorts disagree the app warns that a file will not open",
+        "in QuickTime while downloading one that opens fine."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "tiktok",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"formats\": [{\"vcodec\": \"hev1.1.6.L93\", \"height\": 1080, \"vbr\": 2200}, {\"vcodec\": \"avc1.640028\", \"height\": 1080, \"vbr\": 2000}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [1080],
+          "appleNative": [1080],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aChannelNameStandsInForAMissingUploader",
+      "name": "a channel name stands in for a missing uploader",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"channel\": \"A channel\"}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": "A channel",
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theSmallestThumbnailWins",
+      "name": "the smallest thumbnail on offer wins",
+      "comment": [
+        "A list of five hundred of these is a wall of postage stamps, and the",
+        "biggest file would be wasted on it."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"thumbnails\": [{\"url\": \"https://example.test/big.jpg\", \"width\": 1280, \"height\": 720}, {\"url\": \"https://example.test/small.jpg\", \"width\": 120, \"height\": 90}, {\"url\": \"https://example.test/mid.jpg\", \"width\": 640, \"height\": 480}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": "https://example.test/small.jpg",
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anUnsizedThumbnailIsBetterThanNoneAndWorseThanOne",
+      "name": "an unsized thumbnail beats nothing, and loses to any sized one",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"thumbnails\": [{\"url\": \"https://example.test/unsized.jpg\"}, {\"url\": \"https://example.test/sized.jpg\", \"width\": 1280, \"height\": 720}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": "https://example.test/sized.jpg",
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "creditsAreReadWithCreatorAsTheOlderName",
+      "name": "the credits are read, with creator as artist's older name",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"Sinnerman\", \"creator\": \"  Nina Simone  \", \"album\": \"Pastel Blues\", \"release_year\": 1965, \"genre\": \"Jazz\", \"categories\": [\"Music\"]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "Sinnerman",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": {
+            "track": null,
+            "artist": "Nina Simone",
+            "album": "Pastel Blues",
+            "releaseYear": 1965,
+            "genre": "Jazz"
+          },
+          "isMusic": true,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aYearOutsideTheRangeIsNotAYear",
+      "name": "a year outside the range is not a year, and an empty record is not metadata",
+      "comment": ["A record with nothing in it is noise, not metadata."],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"release_year\": 19650, \"track\": \"\", \"artist\": \"   \"}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aListComesBackAsAList",
+      "name": "a list comes back as a list, and nothing downloads it",
+      "comment": [
+        "The total it reports is the list's real length even when --playlist-end",
+        "cut the reading short, because a channel's uploads are a playlist too and",
+        "some of them run to five figures."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A mix\", \"playlist_count\": 9000, \"entries\": [{\"url\": \"https://example.test/a\", \"title\": \"First\", \"duration\": 100}, {\"url\": \"https://example.test/b\", \"duration\": 200, \"thumbnails\": [{\"url\": \"https://example.test/b.jpg\", \"width\": 120, \"height\": 90}]}, {\"title\": \"No url, so no item\"}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A mix",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": {
+            "title": "A mix",
+            "count": 9000,
+            "items": [
+              {
+                "url": "https://example.test/a",
+                "title": "First",
+                "duration": 100,
+                "thumbnail": null
+              },
+              {
+                "url": "https://example.test/b",
+                "title": "Untitled",
+                "duration": 200,
+                "thumbnail": "https://example.test/b.jpg"
+              }
+            ]
+          }
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aCountThatIsNotThereFallsBackToWhatWasRead",
+      "name": "a count of zero falls back to how many were read",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"playlist_count\": 0, \"entries\": [{\"url\": \"https://example.test/a\"}, {\"url\": \"https://example.test/b\"}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "Untitled",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": null,
+          "isMusic": false,
+          "playlist": {
+            "title": "Untitled list",
+            "count": 2,
+            "items": [
+              {
+                "url": "https://example.test/a",
+                "title": "Untitled",
+                "duration": null,
+                "thumbnail": null
+              },
+              {
+                "url": "https://example.test/b",
+                "title": "Untitled",
+                "duration": null,
+                "thumbnail": null
+              }
+            ]
+          }
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      },
+      "comment": [
+        "A source that reports no length at all reports it as zero,",
+        "which is a number and would otherwise be believed."
+      ]
+    },
+    {
+      "id": "aContainerHoldingOneIsReadAgainUnflattened",
+      "name": "a container holding exactly one is read again, unflattened",
+      "comment": [
+        "A container holding exactly one entry is not a list in any sense a person",
+        "would recognise: several sources wrap a lone video that way. That one is",
+        "read again without the flattening, so its formats are the real ones."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A wrapper\", \"entries\": [{\"url\": \"https://example.test/inner\", \"title\": \"Flattened, so no formats\"}]}",
+        "json2": "{\"title\": \"The real one\", \"duration\": 99, \"formats\": [{\"vcodec\": \"none\", \"acodec\": \"mp4a.40.2\", \"tbr\": 128, \"height\": 1080}, {\"format_id\": \"sb0\", \"vcodec\": \"none\", \"acodec\": \"none\", \"width\": 160, \"height\": 90}, {\"vcodec\": \"avc1.640028\", \"height\": 1080, \"vbr\": 5000}, {\"vcodec\": \"av01.0.08M.08\", \"height\": 1080, \"vbr\": 1300}, {\"vcodec\": \"vp9\", \"height\": 2160, \"vbr\": 12000}, {\"vcodec\": \"avc1.4d401f\", \"height\": 720, \"tbr\": 2500}, {\"vcodec\": \"vp9\", \"height\": 0, \"vbr\": 900}, {\"vcodec\": \"h264\", \"height\": 480, \"vbr\": 1200}, {\"vcodec\": \"vp9\", \"height\": 480, \"vbr\": 1100, \"tbr\": 9999}, {\"vcodec\": \"vp9\", \"height\": 720}, {\"vcodec\": \"avc1.4d401e\", \"height\": 360, \"vbr\": 800}, {\"vcodec\": \"vp9\", \"height\": 360, \"vbr\": 800}]}"
+      },
+      "expect": {
+        "probe": {
+          "title": "The real one",
+          "thumbnail": null,
+          "duration": 99,
+          "uploader": null,
+          "extractor": null,
+          "heights": [2160, 1080, 720, 480, 360],
+          "appleNative": [1080, 720, 480, 360],
+          "music": null,
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ],
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--",
+            "https://example.test/inner"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anUnreadableAnswerIsNotAVideo",
+      "name": "an answer that is not an object is not a video",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "not json at all"
+      },
+      "expect": {
+        "failed": "Could not read that link.",
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "theFirstUsefulLineIsWhatTheUserSees",
+      "name": "the first useful line of a failure is what the user is shown",
+      "comment": [
+        "yt-dlp writes a good deal to stderr that is not the problem."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "exit": 1,
+        "stderr": "WARNING: something harmless\nERROR: Video unavailable\nERROR: and another"
+      },
+      "expect": {
+        "failed": "Video unavailable",
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aFailureWithNothingUsefulStillSaysSomething",
+      "name": "a failure with nothing useful in it still says something",
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "exit": 1,
+        "stderr": "WARNING: only warnings here"
+      },
+      "expect": {
+        "failed": "yt-dlp failed.",
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "progressIsMachineParsedNotScraped",
+      "name": "progress is read from the template, not scraped from the progress bar",
+      "comment": [
+        "The human progress bar changes shape between yt-dlp versions and download",
+        "strategies, so it is machine-parsed instead."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|1024|4096|NA|512|6"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 1024,
+          "totalBytes": 4096,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 25,
+            "speed": 512,
+            "eta": 6
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "anEstimateStandsInForAMissingTotal",
+      "name": "an estimated total stands in for a missing one",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|1024|NA|8192|None|NA"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 1024,
+          "totalBytes": 8192,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 12.5,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "aTotalOfZeroIsNoPercentAtAll",
+      "name": "a total of zero is no percent at all, rather than a division",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|1024|0|NA|NA|NA"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 1024,
+          "totalBytes": 0,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "thePercentIsClampedToOneHundred",
+      "name": "the percent is clamped, because a total can be smaller than what arrived",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|9000|4096|NA|NA|NA"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 9000,
+          "totalBytes": 4096,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "everyTickIsReportedNotOnlyTheLast",
+      "name": "every tick is reported, which is the stream a client watches",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|1024|4096|NA|NA|NA\npbx|2048|4096|NA|NA|NA\npbx|4096|4096|NA|NA|NA"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 4096,
+          "totalBytes": 4096,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 25,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 50,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "creditsArriveOnTheirOwnLineAfterTheMove",
+      "name": "the credits arrive on their own line, and a bar in a title cannot shift them",
+      "comment": [
+        "Split once: everything after the first bar is the JSON payload, so a bar",
+        "inside a title cannot be mistaken for a field break."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "mp3",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp3",
+        "output_bytes": 1024,
+        "progress": "pbxmeta|{\"track\":\"A|B\",\"artist\":\"X\",\"album\":null,\"release_year\":1999,\"genre\":null}"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "mp3",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp3",
+          "fileSize": 1024,
+          "music": {
+            "track": "A|B",
+            "artist": "X",
+            "album": null,
+            "releaseYear": 1999,
+            "genre": null
+          },
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp3"]
+      },
+      "argv": false
+    },
+    {
+      "id": "unreadableCreditsAreAMissingNicety",
+      "name": "unreadable credits are a missing nicety, never a failed download",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "mp3",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp3",
+        "output_bytes": 1024,
+        "progress": "pbxmeta|{not json"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "mp3",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp3",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp3"]
+      },
+      "argv": false
+    },
+    {
+      "id": "muxingCountsAsProcessingNotDownloading",
+      "name": "muxing, extraction and fixups count as processing, and clear the rates",
+      "comment": [
+        "Muxing, audio extraction and clip cutting all happen after the transfer,",
+        "so a speed and an ETA from the transfer would be stale numbers on screen."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "pbx|4096|4096|NA|512|0\n[Merger] Merging formats into \"x.mp4\""
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": 4096,
+          "totalBytes": 4096,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "downloading",
+            "percent": 100,
+            "speed": 512,
+            "eta": 0
+          },
+          {
+            "status": "processing",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "aFixupStageCountsTooWhateverItIsCalled",
+      "name": "a fixup stage counts too, whatever it is called",
+      "comment": [
+        "The name carries a suffix that changes with the fixup, so the shape of",
+        "the label is matched rather than a fixed list."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "[FixupM3u8] Fixing malformed timestamps"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "processing",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "aLineThatMeansNothingChangesNothing",
+      "name": "a line that means nothing changes nothing",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 1024,
+        "progress": "[download] Destination: x.mp4\n[info] Downloading 1 format(s)"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 1024,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4"]
+      },
+      "argv": false
+    },
+    {
+      "id": "aFailedDownloadReportsItsFirstUsefulLine",
+      "name": "a failed download reports its first useful line",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "exit": 1,
+        "stderr": "WARNING: harmless\nERROR: Sign in to confirm your age"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": "Sign in to confirm your age",
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": []
+      },
+      "argv": false
+    },
+    {
+      "id": "aDownloadThatWroteNothingIsAFailure",
+      "name": "a download that finished without writing anything is a failure",
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "exit": 0
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": "yt-dlp finished but produced no file.",
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": []
+      },
+      "argv": false
+    },
+    {
+      "id": "thePartFileIsNotTheDownload",
+      "name": "a part file is not the download, so a folder holding only one produced nothing",
+      "comment": [
+        "--no-part is passed so these should not exist, but a folder adopted from",
+        "an older process can still hold them."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4.part",
+        "output_bytes": 1024
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": "yt-dlp finished but produced no file.",
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4.part"]
+      },
+      "argv": false
+    },
+    {
+      "id": "theLargestFileInTheFolderIsTheDownload",
+      "name": "the largest file in the folder is the download",
+      "comment": [
+        "yt-dlp leaves the separate video and audio streams behind on some paths,",
+        "and the merged file is the biggest thing there."
+      ],
+      "ask": "download",
+      "job": {
+        "url": "https://example.test/clip",
+        "source": "youtube",
+        "quality": "best",
+        "itemNums": null,
+        "clip": null,
+        "title": "A clip",
+        "thumbnail": null
+      },
+      "stub": {
+        "output_name": "clip.mp4",
+        "output_bytes": 4096,
+        "extra_files": "small.m4a:100"
+      },
+      "expect": {
+        "job": {
+          "id": "<id>",
+          "url": "https://example.test/clip",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "A clip",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "fileName": "clip.mp4",
+          "fileSize": 4096,
+          "music": null,
+          "createdAt": "<when>"
+        },
+        "changes": [
+          {
+            "status": "downloading",
+            "percent": null,
+            "speed": null,
+            "eta": null
+          },
+          {
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null
+          }
+        ],
+        "produced": ["clip.mp4", "small.m4a"]
+      },
+      "argv": false
+    },
+    {
+      "id": "everyJobCaughtMidFlightComesBackAsAFailure",
+      "name": "every job caught mid-flight comes back as a failure, keeping how far it got",
+      "comment": [
+        "Nothing survives the process that was running it, so a job",
+        "caught mid flight comes back as a failure rather than a",
+        "download stuck at 40%.",
+        "The percent is left alone: it is the last true thing known",
+        "about the transfer, while the speed and the time remaining",
+        "describe a process that no longer exists."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "c",
+          "url": "https://example.test/c",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job c",
+          "thumbnail": null,
+          "status": "queued",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 3000
+        },
+        {
+          "id": "b",
+          "url": "https://example.test/b",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job b",
+          "thumbnail": null,
+          "status": "downloading",
+          "percent": 40,
+          "speed": 512,
+          "eta": 10,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 2000
+        },
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "processing",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "expect": {
+        "jobs": [
+          {
+            "id": "c",
+            "url": "https://example.test/c",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job c",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": "Interrupted by a restart.",
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 3000
+          },
+          {
+            "id": "b",
+            "url": "https://example.test/b",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job b",
+            "thumbnail": null,
+            "status": "error",
+            "percent": 40,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": "Interrupted by a restart.",
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 2000
+          },
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": "Interrupted by a restart.",
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 1000
+          }
+        ],
+        "remaining": []
+      }
+    },
+    {
+      "id": "aFinishedJobWhoseFileIsGoneIsJustNoise",
+      "name": "a finished job whose file is gone is just noise in the list",
+      "ask": "list",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "expect": {
+        "jobs": [],
+        "remaining": []
+      }
+    },
+    {
+      "id": "aFinishedJobWhoseFileIsThereSurvives",
+      "name": "a finished job whose file is still there survives, and is not adopted again",
+      "comment": [
+        "The folder is already in the index, so the adoption pass leaves it alone.",
+        "If it did not, the bigger file beside it would become the download."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/clip.mp4": 2048,
+        "a/bigger.mp4": 9999
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "clip.mp4",
+            "fileSize": 2048,
+            "music": null,
+            "createdAt": 1000
+          }
+        ],
+        "remaining": ["a"]
+      }
+    },
+    {
+      "id": "aRowThatIsNotAJobIsSkipped",
+      "name": "a row with no id is skipped, because the index is parsed and not trusted",
+      "ask": "list",
+      "stored": [
+        {
+          "url": "https://example.test/x"
+        },
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "expect": {
+        "jobs": [
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 1000
+          }
+        ],
+        "remaining": []
+      }
+    },
+    {
+      "id": "theNewestJobIsFirst",
+      "name": "the newest job is first",
+      "ask": "list",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 1000
+        },
+        {
+          "id": "c",
+          "url": "https://example.test/c",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job c",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 3000
+        },
+        {
+          "id": "b",
+          "url": "https://example.test/b",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job b",
+          "thumbnail": null,
+          "status": "error",
+          "percent": null,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": null,
+          "fileName": null,
+          "fileSize": null,
+          "music": null,
+          "createdAt": 2000
+        }
+      ],
+      "expect": {
+        "jobs": [
+          {
+            "id": "c",
+            "url": "https://example.test/c",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job c",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 3000
+          },
+          {
+            "id": "b",
+            "url": "https://example.test/b",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job b",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 2000
+          },
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "error",
+            "percent": null,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": null,
+            "fileSize": null,
+            "music": null,
+            "createdAt": 1000
+          }
+        ],
+        "remaining": []
+      }
+    },
+    {
+      "id": "anOrphanFolderIsAdoptedRatherThanStranded",
+      "name": "a folder from an earlier process is adopted, with the time off the folder",
+      "comment": [
+        "Folders written by an earlier process are real downloads the user asked",
+        "for, so they are taken into the list rather than deleted. Before the",
+        "index existed every restart stranded a folder here permanently."
+      ],
+      "ask": "list",
+      "files": {
+        "orphan/big.mp4": 4096,
+        "orphan/small.m4a": 100
+      },
+      "touch": {
+        "orphan": 1700000000000
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "orphan",
+            "url": "",
+            "source": null,
+            "quality": null,
+            "itemNums": null,
+            "clip": null,
+            "title": "big",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "big.mp4",
+            "fileSize": 4096,
+            "music": null,
+            "createdAt": 1700000000000
+          }
+        ],
+        "remaining": ["orphan"]
+      }
+    },
+    {
+      "id": "aFolderWithNothingUsableIsLeftExactlyWhereItIs",
+      "name": "a folder with nothing usable is skipped, and left exactly where it is",
+      "comment": [
+        "Adopting is a read. An earlier version deleted the folder here, and since",
+        "a failed readdir looked identical to an empty one, that removed real",
+        "downloads. Deleting is now only ever something the user asks for."
+      ],
+      "ask": "list",
+      "dirs": ["empty"],
+      "expect": {
+        "jobs": [],
+        "remaining": ["empty"]
+      }
+    },
+    {
+      "id": "aFolderHoldingOnlyAPartFileHasNothingUsable",
+      "name": "a folder holding only a part file has nothing usable in it either",
+      "ask": "list",
+      "files": {
+        "stalled/clip.mp4.part": 500
+      },
+      "expect": {
+        "jobs": [],
+        "remaining": ["stalled"]
+      }
+    },
+    {
+      "id": "aFileAtTheRootIsNotAFolderAndIsNotAJob",
+      "name": "a stray file at the root is not a folder, and is not a job",
+      "ask": "list",
+      "files": {
+        "stray.mp4": 100
+      },
+      "expect": {
+        "jobs": [],
+        "remaining": ["stray.mp4"]
+      }
+    },
+    {
+      "id": "theBuiltInFolderIsScratchSpaceAndExpires",
+      "name": "the built-in folder is scratch space, so an old job expires with its files",
+      "comment": [
+        "Keeps the scratch folder from growing without bound. Because every folder",
+        "is now tracked, this sees the ones a previous process left behind too."
+      ],
+      "ownFolder": true,
+      "ask": "list",
+      "stored": [
+        {
+          "id": "old",
+          "url": "https://example.test/old",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job old",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/old/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 0
+        }
+      ],
+      "files": {
+        "old/clip.mp4": 2048
+      },
+      "expect": {
+        "jobs": [],
+        "remaining": []
+      }
+    },
+    {
+      "id": "aFolderTheUserNamedIsTheirLibraryAndNeverExpires",
+      "name": "a folder the user named is their own library, and nothing in it expires",
+      "comment": [
+        "A folder the user named is their own library, and deleting files out of",
+        "it on a timer would be destructive, so retention is off the moment they",
+        "choose one. This is the same job and the same age as the scenario above,",
+        "differing only in who picked the folder."
+      ],
+      "ask": "list",
+      "stored": [
+        {
+          "id": "old",
+          "url": "https://example.test/old",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job old",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/old/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 0
+        }
+      ],
+      "files": {
+        "old/clip.mp4": 2048
+      },
+      "expect": {
+        "jobs": [
+          {
+            "id": "old",
+            "url": "https://example.test/old",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job old",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "clip.mp4",
+            "fileSize": 2048,
+            "music": null,
+            "createdAt": 0
+          }
+        ],
+        "remaining": ["old"]
+      }
+    },
+    {
+      "id": "movingAFileRewritesThePathAndTheName",
+      "name": "moving a file rewrites the path and the name it is listed under",
+      "comment": [
+        "The index holds absolute paths, so a move that is not recorded here",
+        "leaves the history, the player and Show in Finder pointing at nothing."
+      ],
+      "ask": "relocate",
+      "job": "a",
+      "to": "<root>/a/renamed.mp4",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/clip.mp4": 2048
+      },
+      "expect": {
+        "moved": true,
+        "jobs": [
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "renamed.mp4",
+            "fileSize": 2048,
+            "music": null,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "relocatingAJobThatIsNotThereIsNotAMove",
+      "name": "relocating a job that is not there is not a move",
+      "ask": "relocate",
+      "job": "nope",
+      "to": "<root>/a/renamed.mp4",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/clip.mp4": 2048
+      },
+      "expect": {
+        "moved": false,
+        "jobs": [
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "clip.mp4",
+            "fileSize": 2048,
+            "music": null,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "anUnwritableIndexLeavesTheRecordExactlyAsItWas",
+      "name": "an index that cannot be written leaves the record exactly as it was",
+      "comment": [
+        "Returns false, with the record left exactly as it was, when the index",
+        "could not be written, so the caller can put the file back and leave disk",
+        "and index agreeing with each other. For this caller an unwritten index is",
+        "a broken record rather than a stale one."
+      ],
+      "readOnlyRoot": true,
+      "ask": "relocate",
+      "job": "a",
+      "to": "<root>/a/renamed.mp4",
+      "stored": [
+        {
+          "id": "a",
+          "url": "https://example.test/a",
+          "source": "youtube",
+          "quality": "best",
+          "itemNums": null,
+          "clip": null,
+          "title": "Job a",
+          "thumbnail": null,
+          "status": "done",
+          "percent": 100,
+          "speed": null,
+          "eta": null,
+          "downloadedBytes": null,
+          "totalBytes": null,
+          "error": null,
+          "filePath": "<root>/a/clip.mp4",
+          "fileName": "clip.mp4",
+          "fileSize": 2048,
+          "music": null,
+          "createdAt": 1000
+        }
+      ],
+      "files": {
+        "a/clip.mp4": 2048
+      },
+      "expect": {
+        "moved": false,
+        "jobs": [
+          {
+            "id": "a",
+            "url": "https://example.test/a",
+            "source": "youtube",
+            "quality": "best",
+            "itemNums": null,
+            "clip": null,
+            "title": "Job a",
+            "thumbnail": null,
+            "status": "done",
+            "percent": 100,
+            "speed": null,
+            "eta": null,
+            "downloadedBytes": null,
+            "totalBytes": null,
+            "error": null,
+            "fileName": "clip.mp4",
+            "fileSize": 2048,
+            "music": null,
+            "createdAt": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "theEnvironmentIsReportedAsItWasConfigured",
+      "name": "the environment is reported as it was configured, retention included",
+      "ask": "environment",
+      "env": {
+        "PULLBOX_YTDLP": "/opt/yt-dlp"
+      },
+      "expect": {
+        "environment": {
+          "bin": "/opt/yt-dlp",
+          "outputDir": "<root>",
+          "retention": false,
+          "platformIsThisOne": true
+        },
+        "auth": []
+      }
+    },
+    {
+      "id": "retentionIsOnWhenNobodyNamedAFolder",
+      "name": "retention is on when nobody named a folder, and the bare name is the tool",
+      "ownFolder": true,
+      "ask": "environment",
+      "expect": {
+        "environment": {
+          "bin": "yt-dlp",
+          "outputDir": "<root>",
+          "retention": true,
+          "platformIsThisOne": true
+        },
+        "auth": []
+      }
+    },
+    {
+      "id": "theCookieFlagIsReportedOnItsOwnToo",
+      "name": "the cookie flag is reported on its own too, so the download need not run",
+      "ask": "environment",
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "  BRAVE  "
+      },
+      "expect": {
+        "environment": {
+          "bin": "yt-dlp",
+          "outputDir": "<root>",
+          "retention": false,
+          "platformIsThisOne": true
+        },
+        "auth": ["--cookies-from-browser", "brave"]
+      }
+    },
+    {
+      "id": "theNamedFieldWinsWhereBothAreThere",
+      "name": "where a source reports both, the named field wins over the fallback",
+      "comment": [
+        "Each of these pairs exists in real answers: a thumbnail of its own next",
+        "to the list of sizes, an uploader next to a channel, and the current",
+        "name for the artist next to yt-dlp's older one. A fallback that outranks",
+        "what it was meant to fall back to is invisible until both are present."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"thumbnail\": \"https://example.test/named.jpg\", \"thumbnails\": [{\"url\": \"https://example.test/listed.jpg\", \"width\": 120, \"height\": 90}], \"uploader\": \"The uploader\", \"channel\": \"The channel\", \"artist\": \"The artist\", \"creator\": \"The creator\"}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": "https://example.test/named.jpg",
+          "duration": null,
+          "uploader": "The uploader",
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": {
+            "track": null,
+            "artist": "The artist",
+            "album": null,
+            "releaseYear": null,
+            "genre": null
+          },
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "aCreditTooLongToShowIsCutDown",
+      "name": "a credit too long to show is cut down rather than carried whole",
+      "comment": [
+        "These go into a list row and into the file's own tags. A source can put",
+        "a whole description in one of them."
+      ],
+      "ask": "probe",
+      "url": "https://example.test/clip",
+      "source": "youtube",
+      "stub": {
+        "json": "{\"title\": \"A song\", \"track\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+      },
+      "expect": {
+        "probe": {
+          "title": "A song",
+          "thumbnail": null,
+          "duration": null,
+          "uploader": null,
+          "extractor": null,
+          "heights": [],
+          "appleNative": [],
+          "music": {
+            "track": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "artist": null,
+            "album": null,
+            "releaseYear": null,
+            "genre": null
+          },
+          "isMusic": false,
+          "playlist": null
+        },
+        "argv": [
+          [
+            "-J",
+            "--no-playlist",
+            "--no-warnings",
+            "--flat-playlist",
+            "--playlist-end",
+            "500",
+            "--",
+            "https://example.test/clip"
+          ]
+        ]
+      }
+    }
+  ]
+}

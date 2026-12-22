@@ -1,5 +1,3 @@
-"use client";
-
 import {
   CaretDownIcon,
   ListIcon,
@@ -8,7 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
-import type { JobView } from "@/lib/jobs";
+import type { JobView } from "@/lib/api-types";
 import { isTerminal, JobCard, JobTile } from "./job-card";
 import { SharingStatus, TorrentSettingsSheet } from "./torrent-sharing";
 import { TorrentRow } from "./torrent-row";

@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+  One accent hue (green) across both themes.
+  Dark mode uses the bright acid tone, light mode uses the deep forest tone,
+  so the brand stays recognisable while contrast stays WCAG AA in both.
+*/
+:root {
+  /* Height of the music bar, 0 when nothing is playing. */
+  --player-h: 0px;
+  --canvas: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #efefea;
+  --line: #dedcd5;
+  --ink: #16181a;
+  --muted: #5c6167;
+  --accent: #1f5c33;
+  --accent-hover: #184a29;
+  --accent-ink: #ffffff;
+  --danger: #a32218;
+  --shadow: 24 26 20;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0a0b0c;
+    --surface: #121416;
+    --surface-2: #1a1d20;
+    --line: #262a2e;
+    --ink: #f1f2f0;
+    --muted: #8e949a;
+    --accent: #cdf24a;
+    --accent-hover: #d8f76b;
+    --accent-ink: #0a0b0c;
+    --danger: #ff6f61;
+    --shadow: 0 0 0;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Geist Variable", system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+  The viewer rises into place instead of cutting in: a full-screen black
+  surface that appears instantly reads as a crash, not as a player opening.
+*/
+@keyframes viewer-in {
+  from {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -13,8 +11,8 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { useState } from "react";
-import type { TorrentView } from "@/lib/torrent";
-import { torrentEta, torrentPercent } from "@/lib/torrent";
+import type { TorrentView } from "@/lib/api-types";
+import { torrentEta, torrentPercent } from "@/lib/torrent-progress";
 import { formatBytes, formatDuration } from "@/lib/validate";
 import { TorrentResult } from "./torrent-files";
 import { ProgressBar } from "./ui";

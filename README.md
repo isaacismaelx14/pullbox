@@ -7,11 +7,12 @@
 
 A local desktop app for pulling media down to your own machine and tidying it
 up afterwards. Paste a link, a magnet or a `.torrent`, pick a format, and the
-file lands in a folder you own. It also compresses video, keeps a music library
-with real file tags and synced lyrics, and sorts finished files into folders.
+file lands in a folder you own. It also compresses video, converts it between
+formats, keeps a music library with real file tags and synced lyrics, and sorts
+finished files into folders.
 
-Nothing is uploaded. The app is a Tauri v2 shell around a bundled Next.js
-server and a bundled `node` runtime, both running on your machine; the only
+Nothing is uploaded. The app is a single Tauri v2 program written in Rust,
+with its interface in React, and all of it runs on your machine; the only
 traffic that leaves is the download itself and the optional metadata lookups
 described below.
 
@@ -78,8 +79,7 @@ Download the artifact for your platform from the GitHub Releases page. The
 release workflow builds:
 
 - **macOS** — a `.dmg` per architecture, one built on an Apple silicon runner
-  and one on an Intel runner. They are never cross-compiled, because the
-  bundled `node` runtime is a copy of the one that built the app.
+  and one on an Intel runner.
 - **Windows** — an `.msi` and an NSIS `.exe`.
 - **Linux** — a `.deb` and an `.AppImage`.
 
@@ -117,9 +117,8 @@ fetched by the app rather than by a browser, so it carries no quarantine flag
 and none of the above happens again — the detour through System Settings is a
 first-run tax, not a recurring one.
 
-Updates are whole, not incremental: about 67 MB on macOS, measured, because
-the bundle carries the Node runtime and the compiled server. Declining is free, and the offer
-comes back next launch. If the check cannot reach GitHub it is dropped in
+Updates are whole, not incremental: about 10 MB on macOS, measured. Declining
+is free, and the offer comes back next launch. If the check cannot reach GitHub it is dropped in
 silence; being offline never stops the app from opening.
 
 ### Platform support, honestly
@@ -185,10 +184,6 @@ listener, and one that can. Turning sharing on for a torrent moves it between
 them. The app says plainly, once, that downloading without sharing takes from
 the swarm and gives nothing back, and then leaves the choice to you.
 
-The engine lives in the Rust shell, so torrents work in the desktop app. In a
-browser-only `pnpm dev` session the panel will tell you it is not running; see
-[Running from source](#running-from-source).
-
 ### Music
 
 <img src="docs/images/03-music.png" alt="The music library" width="100%">
@@ -205,7 +200,8 @@ Everything you downloaded as audio, with covers, credits and lyrics.
   are rate-limited here, and queried with the artist and title already in the
   file: no key, no account, nothing user-specific sent.
 - **A player with synced lyrics.** Timed lyrics come from LRCLIB, which needs
-  no key and receives a song name, an artist and a length.
+  no key and receives a song name, an artist and a length. Once found they are
+  kept on disk, so they open at once and work offline.
 
 ### Compress
 
@@ -220,6 +216,30 @@ actually run — the GPU where there is one, which on an Apple silicon Mac is
 roughly three times faster than software for the same size, and `libx265`
 otherwise. Expect a desktop with a discrete GPU to be quick and a small Linux
 box to take its time.
+
+### Convert
+
+Changes a video to MP4, MOV, MKV or WebM. Most conversions need no re-encoding:
+an MKV and an MP4 usually hold the very same H.264, so Pullbox lifts the tracks
+out of one container and puts them into the other, bit for bit, in seconds.
+Every audio track and every text subtitle comes along.
+
+Before anything runs, the tool says what will happen to each track:
+
+- **Copied as is.** The same data in a new file.
+- **Lossless.** Sound an MP4 or MOV cannot carry becomes ALAC, which discards
+  nothing.
+- **Re-encoded.** Only for what the format cannot hold, such as H.264 going into
+  a WebM. It is done in software at a quality meant to be indistinguishable from
+  the source, which is still not the same data, and it takes longer.
+
+Anything that cannot follow, such as image-based subtitles into an MP4, is
+listed rather than dropped in silence. When a copy would land in an MP4 that
+QuickTime or a phone may not open, VP9 being the usual case, **Make it play
+everywhere** re-encodes just those tracks. It is off until you turn it on.
+
+Results go to `Pullbox Converted`, next to the download folder, and never
+overwrite an earlier one.
 
 ### Organize
 
@@ -252,65 +272,53 @@ Then:
 
 ```bash
 pnpm install
-pnpm desktop:build
+pnpm dev     # opens the app as a debug build
+pnpm build   # the real bundles, under src-tauri/target/release/bundle/
 ```
 
-`pnpm desktop:build` builds the Next.js app, completes the standalone output
-(Next does not copy `.next/static` or `public` into it), stages the server and
-a `node` sidecar as bundle resources, and produces the bundles for the platform
-you are on under `src-tauri/target/release/bundle/`. `pnpm desktop:dev` does
-the same staging and then runs the shell as a debug build.
+Both open or produce the desktop app; there is no separate web version. With
+`pnpm dev` the interface comes from Vite, so a change under `src/` shows up in
+the open window, and a change under `src-tauri/` rebuilds and restarts it.
 
-`pnpm dev` runs just the web UI on http://localhost:3000. Nothing in `src/` is
-desktop-specific, so this is the fast loop for UI work. The torrent engine
-lives in the Rust shell and is not part of it; to get torrents in a dev
-session, run `cargo run --bin torrentd` in `src-tauri` and export the two
-variables it prints.
+## How the app behaves
 
-## How the desktop shell behaves
-
-- The prebuilt Next server runs as a child process, not as a Rust port. The
-  shell asks the OS for a free loopback port, hands it to the child as `PORT`,
-  and waits until the server answers before the window is shown.
-- The child's `PATH` is prefixed with the places these tools live:
-  `/opt/homebrew/bin` and `/usr/local/bin` on macOS, `/usr/local/bin` and the
-  Flatpak exports on Linux. An app launched from a file manager inherits a bare
-  `PATH`, so without this every download would fail to find `yt-dlp`,
-  `gallery-dl` or `ffmpeg`. Windows needs nothing here, because the installers
-  write to the user's `PATH` and a process started from Explorer inherits it.
+- It is one process. The window's page is served by the app itself, from a
+  loopback port the OS picks at launch, and the same server answers its
+  requests. It refuses anything that did not come from that window, so a web
+  page open in your browser cannot reach it.
+- The tools are looked for in the app's own folder first and then in the places
+  package managers put them: `/opt/homebrew/bin` and `/usr/local/bin` on macOS,
+  `/usr/local/bin` and the Flatpak exports on Linux. An app launched from a
+  file manager inherits a bare `PATH`, so without this every download would
+  fail to find `yt-dlp`, `gallery-dl` or `ffmpeg`. Windows needs nothing here,
+  because the installers write to the user's `PATH` and a process started from
+  Explorer inherits it.
 - Downloads go to a `Pullbox` folder inside your videos folder —
   `~/Movies/Pullbox` on macOS, the XDG or Known Folder equivalent elsewhere.
-  Torrents go to a sibling, `~/Movies/Pullbox Torrents`, because the server
-  expires what it put under its own output root and torrent content is not its
-  to sweep. Since the output directory is set explicitly, the six-hour
-  retention sweep is off: a folder you own is never emptied on a timer.
-- The BitTorrent engine comes up before the server child, since the child is
-  told where to find it through its environment. If it fails to start, the app
-  still starts and the torrent panel says so.
-- The child is killed when the window closes and when the app quits, so no
-  server is left holding a port.
+  Torrents go to a sibling, `~/Movies/Pullbox Torrents`, because every folder
+  under the first is read as a download of its own. Neither is ever emptied for
+  you.
+- Compressed and converted files go to siblings too, `Pullbox Compressed` and
+  `Pullbox Converted`.
+- Whatever tool is still running when the app quits is ended with it.
 
 ## Configuration
 
 Environment variables, all optional. The four binary paths are the escape hatch
 for a tool installed somewhere `PATH` will not find it.
 
-| Variable                       | Default         | Purpose                                        |
-| ------------------------------ | --------------- | ---------------------------------------------- |
-| `PULLBOX_YTDLP`                | `yt-dlp`        | Path to the yt-dlp binary                      |
-| `PULLBOX_FFMPEG`               | `ffmpeg`        | Path to the ffmpeg binary                      |
-| `PULLBOX_FFPROBE`              | `ffprobe`       | Path to the ffprobe binary                     |
-| `PULLBOX_GALLERYDL`            | `gallery-dl`    | Path to the gallery-dl binary                  |
-| `PULLBOX_OUTPUT_DIR`           | `./.downloads`  | Where finished downloads are written           |
-| `PULLBOX_COMPRESS_DIR`         | `./.compressed` | Where compressed files are written             |
-| `PULLBOX_TORRENT_DIR`          | see above       | Where torrent content is written               |
-| `PULLBOX_COOKIES_FROM_BROWSER` | unset           | Browser profile to read cookies from           |
-| `PULLBOX_CONTACT`              | unset           | Contact appended to the MusicBrainz user agent |
-
-With the default output directory, finished downloads land in a per-job folder
-and are swept after six hours — `./.downloads` is scratch space. Naming a
-directory of your own turns that sweep off, because deleting files out of your
-library on a timer would be destructive. Compressed files never expire.
+| Variable                       | Default      | Purpose                                        |
+| ------------------------------ | ------------ | ---------------------------------------------- |
+| `PULLBOX_YTDLP`                | `yt-dlp`     | Path to the yt-dlp binary                      |
+| `PULLBOX_FFMPEG`               | `ffmpeg`     | Path to the ffmpeg binary                      |
+| `PULLBOX_FFPROBE`              | `ffprobe`    | Path to the ffprobe binary                     |
+| `PULLBOX_GALLERYDL`            | `gallery-dl` | Path to the gallery-dl binary                  |
+| `PULLBOX_OUTPUT_DIR`           | see above    | Where finished downloads are written           |
+| `PULLBOX_COMPRESS_DIR`         | see above    | Where compressed files are written             |
+| `PULLBOX_CONVERT_DIR`          | see above    | Where converted files are written              |
+| `PULLBOX_TORRENT_DIR`          | see above    | Where torrent content is written               |
+| `PULLBOX_COOKIES_FROM_BROWSER` | unset        | Browser profile to read cookies from           |
+| `PULLBOX_CONTACT`              | unset        | Contact appended to the MusicBrainz user agent |
 
 `PULLBOX_CONTACT` is empty by default rather than filled with a guess.
 MusicBrainz asks for a way to reach whoever runs a client and throttles harder

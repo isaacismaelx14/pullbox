@@ -1,0 +1,1088 @@
+{
+  "$comment": [
+    "Pins src/lib/gallery.ts and src/lib/video-encoder.ts before they are",
+    "ported to Rust.",
+    "",
+    "Both reach the world through one spawn, answered here by a stub rather",
+    "than by the real gallery-dl or ffmpeg. That is not only for speed: the",
+    "cases worth having are the ones a real tool will not produce on demand,",
+    "such as a post whose first row is gallery-dl's own error, or a build that",
+    "advertises an encoder the machine cannot run.",
+    "",
+    "One process per scenario. GALLERY_BIN and the cookie browser freeze when",
+    "the module loads, and pickVideoEncoder memoises its answer, so a second",
+    "scenario sharing the process would read the first one's."
+  ],
+  "scenarios": [
+    {
+      "id": "uses_youtube",
+      "name": "youtube does not need gallery-dl",
+      "ask": "usesGallery",
+      "payload": {
+        "source": "youtube"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "uses_pinterest",
+      "name": "pinterest needs gallery-dl",
+      "ask": "usesGallery",
+      "payload": {
+        "source": "pinterest"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "uses_instagram",
+      "name": "instagram needs gallery-dl",
+      "ask": "usesGallery",
+      "payload": {
+        "source": "instagram"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "uses_tiktok",
+      "name": "tiktok does not need gallery-dl",
+      "ask": "usesGallery",
+      "payload": {
+        "source": "tiktok"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "uses_x",
+      "name": "x needs gallery-dl",
+      "ask": "usesGallery",
+      "payload": {
+        "source": "x"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "binDefault",
+      "name": "the binary defaults to gallery-dl on PATH",
+      "ask": "galleryBin",
+      "payload": {},
+      "expect": {
+        "ok": "gallery-dl"
+      }
+    },
+    {
+      "id": "binOverride",
+      "name": "PULLBOX_GALLERYDL replaces it",
+      "env": {
+        "PULLBOX_GALLERYDL": "/opt/gdl"
+      },
+      "ask": "galleryBin",
+      "payload": {},
+      "expect": {
+        "ok": "/opt/gdl"
+      }
+    },
+    {
+      "id": "argsOne",
+      "name": "one item",
+      "ask": "downloadArgs",
+      "payload": {
+        "url": "https://x.com/a/1",
+        "nums": [3],
+        "dir": "/out"
+      },
+      "expect": {
+        "ok": [
+          "--range",
+          "3",
+          "--directory",
+          "/out",
+          "--filename",
+          "{filename}.{extension}",
+          "--",
+          "https://x.com/a/1"
+        ]
+      }
+    },
+    {
+      "id": "argsMany",
+      "name": "several items go in one run as a comma list",
+      "ask": "downloadArgs",
+      "payload": {
+        "url": "https://x.com/a/1",
+        "nums": [1, 2, 5],
+        "dir": "/out"
+      },
+      "expect": {
+        "ok": [
+          "--range",
+          "1,2,5",
+          "--directory",
+          "/out",
+          "--filename",
+          "{filename}.{extension}",
+          "--",
+          "https://x.com/a/1"
+        ]
+      }
+    },
+    {
+      "id": "argsCookies",
+      "name": "a browser from the list is passed through",
+      "comment": [
+        "Trimmed and lowercased before the list is consulted, so the",
+        "padded upper-case spelling still matches."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "  CHROME "
+      },
+      "ask": "downloadArgs",
+      "payload": {
+        "url": "https://i.com/p/1",
+        "nums": [1],
+        "dir": "/out"
+      },
+      "expect": {
+        "ok": [
+          "--range",
+          "1",
+          "--directory",
+          "/out",
+          "--filename",
+          "{filename}.{extension}",
+          "--cookies-from-browser",
+          "chrome",
+          "--",
+          "https://i.com/p/1"
+        ]
+      }
+    },
+    {
+      "id": "argsCookiesRejected",
+      "name": "a value outside the list is dropped, not passed",
+      "comment": [
+        "The guard that matters. Matching against a fixed list is what",
+        "stops the environment from appending its own flags, so this",
+        "pins that an unknown value yields no flag at all rather than",
+        "an escaped one."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "chrome --exec rm -rf /"
+      },
+      "ask": "downloadArgs",
+      "payload": {
+        "url": "https://i.com/p/1",
+        "nums": [1],
+        "dir": "/out"
+      },
+      "expect": {
+        "ok": [
+          "--range",
+          "1",
+          "--directory",
+          "/out",
+          "--filename",
+          "{filename}.{extension}",
+          "--",
+          "https://i.com/p/1"
+        ]
+      }
+    },
+    {
+      "id": "itemsEmpty",
+      "name": "an empty list is a post with nothing to fetch",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      }
+    },
+    {
+      "id": "itemsNotArray",
+      "name": "a non-array answer is empty, not a failure",
+      "comment": [
+        "Different from the request failing, which is why it returns",
+        "rather than throws."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "{}"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      }
+    },
+    {
+      "id": "itemsBadJson",
+      "name": "unreadable output fails with a flat message",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "not json"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "Could not read that post."
+      }
+    },
+    {
+      "id": "itemsErrorRow",
+      "name": "a -1 row is gallery-dl reporting its own error",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[-1, {\"message\": \"Login required\"}, {}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "Login required"
+      }
+    },
+    {
+      "id": "itemsErrorRowNoMessage",
+      "name": "a -1 row without a message falls back",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[-1, {}, {}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "Could not read that post."
+      }
+    },
+    {
+      "id": "itemsErrorRowLongMessage",
+      "name": "a long error message is cut to 300",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[-1, {\"message\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}, {}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "id": "itemsErrorRowUnicodeMessage",
+      "name": "the cut counts characters, not bytes",
+      "comment": [
+        "JavaScript's slice counts UTF-16 units, so three hundred of",
+        "these is six hundred bytes. A Rust port cutting at byte 300",
+        "would both produce a different string and risk splitting a",
+        "character in half."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[-1, {\"message\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"}, {}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+    },
+    {
+      "id": "itemsSkipsShortRow",
+      "name": "a row without metadata is a heading",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[\"x\", \"y\"]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      }
+    },
+    {
+      "id": "itemsSkipsNullMeta",
+      "name": "a null metadata row is skipped",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/1\", null]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      }
+    },
+    {
+      "id": "itemsSkipsNoExtension",
+      "name": "no extension means nothing to name the file",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/1\", {\"num\": 1, \"width\": 10}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      }
+    },
+    {
+      "id": "itemsImage",
+      "name": "an image carries its own url as the thumbnail",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/1.jpg\", {\"num\": 1, \"extension\": \"jpg\", \"width\": 1080, \"height\": 1350}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": 1080,
+            "height": 1350,
+            "preview": "https://u/1.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsVideo",
+      "name": "a video takes its thumbnail from display_url",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"ytdl:abc\", {\"num\": 1, \"extension\": \"mp4\", \"display_url\": \"https://u/poster.jpg\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "video",
+            "extension": "mp4",
+            "width": null,
+            "height": null,
+            "preview": "https://u/poster.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsVideoNoPoster",
+      "name": "a video with no poster shows no thumbnail",
+      "comment": [
+        "Its own url is a real http one here, and still not used: an",
+        "<img> cannot render a video. Only an image falls back to the",
+        "media url."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/1.mp4\", {\"num\": 1, \"extension\": \"mp4\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "video",
+            "extension": "mp4",
+            "width": null,
+            "height": null,
+            "preview": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsVideoUpperCaseExtension",
+      "name": "the extension is matched case-insensitively",
+      "comment": [
+        "The stored extension keeps its original case; only the test",
+        "against the video list is lowered."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/1.MP4\", {\"num\": 1, \"extension\": \"MP4\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "video",
+            "extension": "MP4",
+            "width": null,
+            "height": null,
+            "preview": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsNonHttpPreview",
+      "name": "a ytdl handle is not a thumbnail",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"ytdl:abc\", {\"num\": 1, \"extension\": \"jpg\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsNumFallsBackToPosition",
+      "name": "a row without num is numbered by position",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/a.jpg\", {\"extension\": \"jpg\"}], [1, \"https://u/b.jpg\", {\"extension\": \"jpg\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": "https://u/a.jpg"
+          },
+          {
+            "num": 2,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": "https://u/b.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsFractionalNumBecomesZero",
+      "name": "a fractional num rounds to zero and keeps it",
+      "comment": [
+        "The trap worth pinning. The guard tests the value before it",
+        "rounds, so 0.4 passes `> 0` and then rounds to 0 — and since",
+        "0 is not null, the position fallback never runs. The item",
+        "ends up at num 0, which --range cannot select.",
+        "",
+        "Pinned as it behaves, not as it should behave: a port that",
+        "quietly fixed this would be a different program."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/a.jpg\", {\"num\": 0.4, \"extension\": \"jpg\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 0,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": "https://u/a.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsRoundsHalvesUp",
+      "name": "halves round towards positive infinity",
+      "comment": [
+        "Math.round sends a tie up, where Rust's f64::round sends it",
+        "away from zero. Identical for positives; the module never",
+        "sees a negative because the guard rejects those first."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/a.jpg\", {\"num\": 1, \"extension\": \"jpg\", \"width\": 2.5, \"height\": 0.4}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": 3,
+            "height": 0,
+            "preview": "https://u/a.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsRejectsNonPositiveSizes",
+      "name": "zero and negative sizes are absent, not zero",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/a.jpg\", {\"num\": 1, \"extension\": \"jpg\", \"width\": 0, \"height\": -5}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": "https://u/a.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsRejectsStringSize",
+      "name": "a numeric string is not a number",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[[1, \"https://u/a.jpg\", {\"num\": 1, \"extension\": \"jpg\", \"width\": \"1080\"}]]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": [
+          {
+            "num": 1,
+            "kind": "image",
+            "extension": "jpg",
+            "width": null,
+            "height": null,
+            "preview": "https://u/a.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "itemsFailureUsesStderr",
+      "name": "a non-zero exit reports the first line naming an error",
+      "comment": [
+        "First, not last, and only lines mentioning an error: the",
+        "warning above it is skipped and the second error is never",
+        "reached."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stderr": "[x] warning: something\n[x] error: nothing to extract\n[x] error: second\n",
+        "exit": 2
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "[x] error: nothing to extract"
+      }
+    },
+    {
+      "id": "itemsFailureCapitalError",
+      "name": "Error with a capital counts too",
+      "comment": [
+        "Each line is trimmed before the test, so the surrounding",
+        "whitespace is gone from the message as well."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stderr": "  HTTPError: 404 Not Found  \n",
+        "exit": 1
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "HTTPError: 404 Not Found"
+      }
+    },
+    {
+      "id": "itemsFailureNoUsefulLine",
+      "name": "stderr with nothing error-shaped falls back",
+      "stub": {
+        "bin": "gallery-dl",
+        "stderr": "just some noise\nand more noise\n",
+        "exit": 1
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "gallery-dl failed."
+      }
+    },
+    {
+      "id": "itemsFailureEmptyStderr",
+      "name": "an empty stderr falls back as well",
+      "stub": {
+        "bin": "gallery-dl",
+        "exit": 1
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "gallery-dl failed."
+      }
+    },
+    {
+      "id": "itemsFailureLongLine",
+      "name": "a long error line is cut to 300",
+      "stub": {
+        "bin": "gallery-dl",
+        "stderr": "error yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n",
+        "exit": 1
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "error yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      }
+    },
+    {
+      "id": "itemsMissingBinary",
+      "name": "a binary that is not there says so",
+      "comment": [
+        "ENOENT is told apart from a failed run, because the fix is",
+        "different: install the tool rather than read the error."
+      ],
+      "stub": {
+        "bin": "__absent__"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "threw": "gallery-dl is not installed or not on PATH."
+      }
+    },
+    {
+      "id": "itemsPassesCookieFlag",
+      "name": "a listing passes the cookie flag too",
+      "comment": [
+        "Instagram answers an anonymous listing with a redirect to its",
+        "login page, so the flag missing here is the difference",
+        "between a carousel and zero items."
+      ],
+      "env": {
+        "PULLBOX_COOKIES_FROM_BROWSER": "firefox"
+      },
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      },
+      "argv": [
+        "--dump-json",
+        "--no-download",
+        "--cookies-from-browser",
+        "firefox",
+        "--",
+        "https://x.com/a/1"
+      ]
+    },
+    {
+      "id": "itemsNoCookieFlag",
+      "name": "without the environment there is no flag",
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "https://x.com/a/1"
+      },
+      "expect": {
+        "ok": []
+      },
+      "argv": ["--dump-json", "--no-download", "--", "https://x.com/a/1"]
+    },
+    {
+      "id": "itemsUrlAfterDoubleDash",
+      "name": "a url that looks like a flag is still a url",
+      "comment": [
+        "The -- is what makes this safe. Pinned with a url that would",
+        "otherwise be read as a flag."
+      ],
+      "stub": {
+        "bin": "gallery-dl",
+        "stdout": "[]"
+      },
+      "ask": "listItems",
+      "payload": {
+        "url": "--help"
+      },
+      "expect": {
+        "ok": []
+      },
+      "argv": ["--dump-json", "--no-download", "--", "--help"]
+    },
+    {
+      "id": "encoderPrefersHardwareHevc",
+      "name": "hardware H.265 wins when it works",
+      "comment": [
+        "Roughly three times the speed of libx265 for the same output",
+        "size, which is what makes the tool usable."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n V....D hevc_videotoolbox   Some H.26x encoder\n",
+        "works": "libx265 hevc_videotoolbox"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "hevc_videotoolbox",
+          "codec": "hevc",
+          "hardware": true
+        }
+      }
+    },
+    {
+      "id": "encoderSoftwareHevcBeatsHardwareH264",
+      "name": "software H.265 beats hardware H.264",
+      "comment": [
+        "The ladder's least obvious rung, and the one a port is most",
+        "likely to get wrong by sorting on `hardware` first. The point",
+        "of the tool is a smaller file, and HEVC wins that by enough",
+        "to be worth the wait."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n V....D h264_videotoolbox   Some H.26x encoder\n",
+        "works": "libx265 h264_videotoolbox"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "libx265",
+          "codec": "hevc",
+          "hardware": false
+        }
+      }
+    },
+    {
+      "id": "encoderSkipsListedButBroken",
+      "name": "being listed is not being usable",
+      "comment": [
+        "The case the module exists for. A build can advertise",
+        "hevc_nvenc on a laptop with no NVIDIA card, and without the",
+        "one-frame probe the failure only surfaces half an hour into",
+        "a real job."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D hevc_nvenc          Some H.26x encoder\n V....D libx265             Some H.26x encoder\n",
+        "works": "libx265"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "libx265",
+          "codec": "hevc",
+          "hardware": false
+        }
+      }
+    },
+    {
+      "id": "encoderWalksTheWholeLadder",
+      "name": "every rung is tried in order",
+      "comment": [
+        "Everything is listed and only the fourth rung runs, so this",
+        "pins the order of the three above it as well."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D hevc_videotoolbox   Some H.26x encoder\n V....D hevc_nvenc          Some H.26x encoder\n V....D hevc_qsv            Some H.26x encoder\n V....D hevc_amf            Some H.26x encoder\n V....D libx265             Some H.26x encoder\n V....D h264_videotoolbox   Some H.26x encoder\n V....D h264_nvenc          Some H.26x encoder\n V....D libx264             Some H.26x encoder\n",
+        "works": "hevc_amf"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "hevc_amf",
+          "codec": "hevc",
+          "hardware": true
+        }
+      },
+      "argv": ["hevc_videotoolbox", "hevc_nvenc", "hevc_qsv", "hevc_amf"]
+    },
+    {
+      "id": "encoderFallsBackToH264",
+      "name": "an LGPL build with no H.265 still encodes",
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx264             Some H.26x encoder\n",
+        "works": "libx264"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "libx264",
+          "codec": "h264",
+          "hardware": false
+        }
+      }
+    },
+    {
+      "id": "encoderIgnoresUnlistedCandidates",
+      "name": "an unlisted encoder is never probed",
+      "comment": [
+        "hevc_nvenc would succeed if asked, and is not asked: the",
+        "listing is consulted first so a probe costs nothing when the",
+        "build has no such encoder."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx264             Some H.26x encoder\n",
+        "works": "hevc_nvenc libx264"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "libx264",
+          "codec": "h264",
+          "hardware": false
+        }
+      },
+      "argv": ["libx264"]
+    },
+    {
+      "id": "encoderNoneUsable",
+      "name": "a build where nothing runs says so",
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D hevc_nvenc          Some H.26x encoder\n V....D libx265             Some H.26x encoder\n",
+        "works": ""
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+      }
+    },
+    {
+      "id": "encoderEmptyListing",
+      "name": "an unreadable listing is an empty one",
+      "comment": [
+        "libx265 would run. It is never tried, because a failed",
+        "listing yields an empty set rather than an error, and the",
+        "ladder then matches nothing."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "listFails": true,
+        "encoders": "",
+        "works": "libx265"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+      }
+    },
+    {
+      "id": "encoderIgnoresUnrelatedNames",
+      "name": "a name that is not a candidate is ignored",
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D aac                 Some H.26x encoder\n V....D libmp3lame          Some H.26x encoder\n V....D libx265             Some H.26x encoder\n",
+        "works": "aac libmp3lame libx265"
+      },
+      "ask": "pickVideoEncoder",
+      "payload": {},
+      "expect": {
+        "ok": {
+          "name": "libx265",
+          "codec": "hevc",
+          "hardware": false
+        }
+      }
+    },
+    {
+      "id": "encoderMemoisesSuccess",
+      "name": "the chosen encoder is probed once, not per job",
+      "comment": [
+        "Asked twice and the stub records one probe. The spawns are",
+        "nothing against an encode, but they should not be paid per job."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n",
+        "works": "libx265"
+      },
+      "ask": "pickTwice",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          },
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          }
+        ]
+      },
+      "argv": ["libx265"]
+    },
+    {
+      "id": "encoderResetReprobes",
+      "name": "a reset makes the next job probe again",
+      "comment": [
+        "What a tool install needs: a different ffmpeg may be built with",
+        "a different set of encoders, so whatever was chosen from the",
+        "previous one is no longer an answer. Two probes recorded, where",
+        "the memo scenario above records one."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libx265             Some H.26x encoder\n",
+        "works": "libx265"
+      },
+      "ask": "pickResetPick",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          },
+          {
+            "ok": {
+              "name": "libx265",
+              "codec": "hevc",
+              "hardware": false
+            }
+          }
+        ]
+      },
+      "argv": ["libx265", "libx265"]
+    },
+    {
+      "id": "encoderFailureNotRemembered",
+      "name": "a failed probe is not remembered",
+      "comment": [
+        "The next attempt may come after the user installed a build that",
+        "works, so the whole ladder is walked again rather than the",
+        "failure being served from the memo."
+      ],
+      "stub": {
+        "bin": "ffmpeg",
+        "encoders": "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D hevc_nvenc          Some H.26x encoder\n V....D libx265             Some H.26x encoder\n",
+        "works": ""
+      },
+      "ask": "pickTwice",
+      "payload": {},
+      "expect": {
+        "ok": [
+          {
+            "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+          },
+          {
+            "threw": "This copy of ffmpeg has no usable H.265 or H.264 encoder, so nothing can be compressed with it."
+          }
+        ]
+      },
+      "argv": ["hevc_nvenc", "libx265", "hevc_nvenc", "libx265"]
+    }
+  ]
+}
