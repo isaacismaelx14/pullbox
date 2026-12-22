@@ -129,7 +129,11 @@ function Viewer({
 
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
+  /** What the element says. Zero until it knows, which for a file still being
+      converted is not before the last piece is written. */
+  const [loadedDuration, setLoadedDuration] = useState(0);
+  /** What the server read from the file, known from the start. */
+  const [plannedDuration, setPlannedDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -140,6 +144,7 @@ function Viewer({
   /** Bumped on every sign of life, to restart the hide countdown. */
   const [stirred, setStirred] = useState(0);
 
+  const duration = loadedDuration || plannedDuration;
   const base = `${BASE_PATHS[source.kind]}/${source.id}`;
 
   // Asking first means a slow first frame can be explained rather than endured.
@@ -147,11 +152,12 @@ function Viewer({
     const controller = new AbortController();
     fetch(`${base}/playback`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mode?: string } | null) => {
+      .then((data: { mode?: string; duration?: number | null } | null) => {
         if (data?.mode === "transcode") setConverting(true);
+        setPlannedDuration(data?.duration ?? 0);
       })
       .catch(() => {
-        // Only a hint for the user; playback does not depend on it.
+        // Only hints for the user; playback does not depend on them.
       });
     return () => controller.abort();
   }, [base]);
@@ -180,14 +186,24 @@ function Viewer({
     else video.pause();
   }, []);
 
-  const skip = useCallback((delta: number) => {
+  /** Goes no further than what can be played yet: the bar shows the whole
+      film, and the end of it may still be on its way. */
+  const seek = useCallback((seconds: number) => {
     const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = Math.max(
-      0,
-      Math.min(video.duration || 0, video.currentTime + delta),
-    );
+    if (!video || video.seekable.length === 0) return;
+    const reachable = video.seekable.end(video.seekable.length - 1);
+    const target = Math.max(0, Math.min(reachable, seconds));
+    video.currentTime = target;
+    setPosition(target);
   }, []);
+
+  const skip = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (video) seek(video.currentTime + delta);
+    },
+    [seek],
+  );
 
   const nudgeVolume = useCallback((delta: number) => {
     const video = videoRef.current;
@@ -315,9 +331,9 @@ function Viewer({
           setConverting(false);
         }}
         onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => {
+        onDurationChange={(event) => {
           const value = event.currentTarget.duration;
-          setDuration(Number.isFinite(value) ? value : 0);
+          setLoadedDuration(Number.isFinite(value) ? value : 0);
         }}
         onProgress={(event) => {
           const ranges = event.currentTarget.buffered;
@@ -389,11 +405,7 @@ function Viewer({
             position={position}
             duration={duration}
             buffered={buffered}
-            onSeek={(seconds) => {
-              const video = videoRef.current;
-              if (video) video.currentTime = seconds;
-              setPosition(seconds);
-            }}
+            onSeek={seek}
           />
 
           <div className="mt-3 flex items-center gap-1">

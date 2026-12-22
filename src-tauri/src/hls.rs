@@ -50,6 +50,10 @@ const POLL: Duration = Duration::from_millis(150);
 static SEGMENT_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^seg\d{5}\.ts$").expect("SEGMENT_NAME is a valid pattern"));
 
+/// A playlist that is still growing reads as a live broadcast, which a player
+/// joins at its latest moment. This is a film, so it says where to begin.
+const FROM_THE_START: &str = "#EXT-X-START:TIME-OFFSET=0";
+
 pub const PLAYLIST_NAME: &str = "index.m3u8";
 
 pub fn is_segment_name(name: &str) -> bool {
@@ -159,6 +163,8 @@ impl Session {
                     let name = line.trim();
                     if is_segment_name(name) {
                         format!("{stream_path}?seg={}", encoded(name))
+                    } else if name == "#EXTM3U" {
+                        format!("{line}\n{FROM_THE_START}")
                     } else {
                         line.to_string()
                     }
