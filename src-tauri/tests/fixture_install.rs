@@ -425,6 +425,15 @@ async fn matches_the_typescript_fixtures() {
                 .expect("an expectation")
                 .remove("modes");
         }
+        // The fixture names each program as macOS and Linux do.
+        if cfg!(windows)
+            && let Some(files) = want["files"].as_object_mut()
+        {
+            *files = std::mem::take(files)
+                .into_iter()
+                .map(|(name, hash)| (format!("{name}.exe"), hash))
+                .collect();
+        }
         let got = Value::Object(got);
         if got != want {
             failures.push(format!("{id}:\n  got  {got}\n  want {want}"));

@@ -18,6 +18,8 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
+
 struct Places {
     dir: PathBuf,
     home: PathBuf,
@@ -37,7 +39,7 @@ fn fill(text: &str, places: &Places) -> String {
 fn make_stub(dir: &Path) {
     let script = "#!/bin/sh\necho \"fixture 1.2.3\"\necho \"a second line, which is dropped\"\n";
     for (name, executable) in [("yt-dlp", true), ("ffmpeg", false)] {
-        let file = dir.join(name);
+        let file = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         fs::write(&file, script).expect("the stub written");
         #[cfg(unix)]
         {
@@ -67,6 +69,18 @@ fn make_flag_stub(dir: &Path) {
                 .expect("the stub's mode set");
         }
     }
+}
+
+/// Filled after parsing: a Windows path holds backslashes, which are escapes
+/// inside JSON text.
+fn expect_state(spec: &Value, places: &Places) -> Value {
+    let mut want = spec["expect"].clone();
+    for value in want.as_object_mut().expect("a state").values_mut() {
+        if let Value::String(text) = value {
+            *text = fill(text, places);
+        }
+    }
+    want
 }
 
 fn expect_text(spec: &Value, places: &Places) -> String {
@@ -171,7 +185,11 @@ fn matches_the_typescript_fixtures() {
                 );
                 check(
                     format!("default dir for {platform}"),
-                    got.to_string_lossy().into_owned(),
+                    // Rebuilt from its parts, so both sides use one separator.
+                    got.components()
+                        .collect::<PathBuf>()
+                        .to_string_lossy()
+                        .into_owned(),
                     expect_join(spec, &places, platform)
                         .to_string_lossy()
                         .into_owned(),
@@ -212,15 +230,15 @@ fn matches_the_typescript_fixtures() {
                 expect_text(spec, &places),
             ),
             "pathPrepended" => {
-                let current = "/first:/second";
+                let current = format!("/first{LIST_SEPARATOR}/second");
                 check(
                     "prepended".into(),
-                    t::path_with_tools_dir(current, &places.dir),
-                    format!("{}:{current}", places.dir.to_string_lossy()),
+                    t::path_with_tools_dir(&current, &places.dir),
+                    format!("{}{LIST_SEPARATOR}{current}", places.dir.to_string_lossy()),
                 );
             }
             "pathNotDuplicated" => {
-                let current = format!("/first:{}", places.dir.to_string_lossy());
+                let current = format!("/first{LIST_SEPARATOR}{}", places.dir.to_string_lossy());
                 check(
                     "left alone".into(),
                     t::path_with_tools_dir(&current, &places.dir),
@@ -228,11 +246,10 @@ fn matches_the_typescript_fixtures() {
                 );
             }
             "stateMissing" => {
-                let command = places.dir.join("not-here").to_string_lossy().into_owned();
+                let command = fill("{{dir}}/not-here", &places);
                 let got = serde_json::to_value(t::tool_state_of(Tool::YtDlp, command))
                     .expect("the state serialises");
-                let want: Value = serde_json::from_str(&fill(&spec["expect"].to_string(), &places))
-                    .expect("the expectation parses");
+                let want = expect_state(spec, &places);
                 if got != want {
                     failures.push(format!("{id}: got {got}, the fixture says {want}"));
                 }
@@ -241,8 +258,7 @@ fn matches_the_typescript_fixtures() {
                 let command = places.stub.join("yt-dlp").to_string_lossy().into_owned();
                 let got = serde_json::to_value(t::tool_state_of(Tool::YtDlp, command))
                     .expect("the state serialises");
-                let want: Value = serde_json::from_str(&fill(&spec["expect"].to_string(), &places))
-                    .expect("the expectation parses");
+                let want = expect_state(spec, &places);
                 if got != want {
                     failures.push(format!("{id}: got {got}, the fixture says {want}"));
                 }
@@ -256,8 +272,7 @@ fn matches_the_typescript_fixtures() {
                 let command = t::resolve_tool_in(&places.flags, here, tool, None);
                 let got = serde_json::to_value(t::tool_state_of(tool, command))
                     .expect("the state serialises");
-                let want: Value = serde_json::from_str(&fill(&spec["expect"].to_string(), &places))
-                    .expect("the expectation parses");
+                let want = expect_state(spec, &places);
                 if got != want {
                     failures.push(format!("{id}: got {got}, the fixture says {want}"));
                 }

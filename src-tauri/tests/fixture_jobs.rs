@@ -366,21 +366,23 @@ fn matches_the_typescript_fixtures() {
 fn set_modified(target: &Path, millis: i64) {
     let when = std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis as u64);
     let times = std::fs::FileTimes::new().set_modified(when);
+    let mut options = std::fs::OpenOptions::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        let opened = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc_o_directory())
-            .open(target);
-        if let Ok(file) = opened {
-            let _ = file.set_times(times);
-            return;
-        }
+        options.read(true).custom_flags(libc_o_directory());
     }
-    if let Ok(file) = std::fs::File::open(target) {
-        let _ = file.set_times(times);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_WRITE_ATTRIBUTES, and FILE_FLAG_BACKUP_SEMANTICS, without which
+        // Windows does not open a folder.
+        options.access_mode(0x0100).custom_flags(0x0200_0000);
     }
+    options
+        .open(target)
+        .and_then(|folder| folder.set_times(times))
+        .expect("the folder dated");
 }
 
 #[cfg(unix)]
