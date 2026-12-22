@@ -79,7 +79,7 @@ body:
         - A release download (.exe, NSIS)
         - A release download (.deb)
         - A release download (.AppImage)
-        - Built from source with pnpm desktop:build
+        - Built from source with pnpm build
         - Ran the web UI with pnpm dev
     validations:
       required: true

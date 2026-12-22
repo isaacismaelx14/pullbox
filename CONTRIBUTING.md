@@ -18,15 +18,15 @@ there.
 
 ```bash
 pnpm install
-pnpm dev            # web UI only, on http://localhost:3000
-pnpm desktop:dev    # stages the server and runs the Tauri shell as a debug build
-pnpm desktop:build  # the real bundles, under src-tauri/target/release/bundle/
+pnpm dev     # opens the desktop app as a debug build
+pnpm build   # the real bundles, under src-tauri/target/release/bundle/
 ```
 
-`pnpm dev` is the fast loop for anything in `src/`. The BitTorrent engine lives
-in the Rust shell, so torrents are absent there; run `cargo run --bin torrentd`
-in `src-tauri` and export the `PULLBOX_TORRENT_API` and `PULLBOX_TORRENT_TOKEN`
-it prints to get them back.
+`pnpm dev` is the loop for everything. The interface comes from Vite, so a
+change under `src/` shows up in the open window; a change under `src-tauri/`
+rebuilds and restarts the app. Set `PULLBOX_OUTPUT_DIR`, `PULLBOX_COMPRESS_DIR`
+and `PULLBOX_TORRENT_DIR` to scratch folders if you would rather not work on
+your own library.
 
 ## Gates
 
@@ -36,53 +36,56 @@ root before opening a pull request.
 ```bash
 pnpm exec prettier --check .
 pnpm lint
-pnpm exec tsc --noEmit
+pnpm typecheck
+pnpm test
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
-cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 `pnpm exec prettier --write .` fixes formatting. Clippy is run with
 `-D warnings`, so a warning is a failure.
 
-The Rust side has unit tests, mostly around path containment in the torrent
-engine. Run them with
-`cargo test --manifest-path src-tauri/Cargo.toml`, and add to them when you
-touch anything that resolves a path from input you did not write. There is no
-JavaScript test runner in the project yet; if you add one, that is an issue
-worth opening first.
+The tests are mostly in `src-tauri/tests/`. `server.rs` talks to the app's own
+server over HTTP. The `fixture_*` and `golden_*` suites run each module against
+the cases in `tests/`, which were cut from the TypeScript backend this one
+replaced: a comment that mentions "the TypeScript" means that code, which is in
+the history before `src/app/api/` was removed. Add to the unit tests when you
+touch anything that resolves a path from input you did not write.
+
+`pnpm test` covers the three modules the interface has its own copy of; see
+below.
 
 ## Layout
 
-| Path              | What lives there                                              |
-| ----------------- | ------------------------------------------------------------- |
-| `src/app/api/`    | Route handlers. Thin: validate, call into `src/lib/`, answer  |
-| `src/lib/`        | The logic. Everything that touches a binary or the filesystem |
-| `src/components/` | The UI, one file per tool plus shared pieces                  |
-| `src-tauri/src/`  | The desktop shell and the BitTorrent engine                   |
-| `scripts/`        | `prepare-desktop.mjs`, which stages the server for the bundle |
+| Path                    | What lives there                                       |
+| ----------------------- | ------------------------------------------------------ |
+| `src/components/`       | The UI, one file per tool plus shared pieces           |
+| `src/lib/`              | Types of what the server answers, and a few pure rules |
+| `src-tauri/src/server/` | The routes. Thin: validate, call a module, answer      |
+| `src-tauri/src/`        | The logic: downloads, encoding, music, torrents, files |
+| `src-tauri/src/lib.rs`  | The desktop shell: the window, the port, the updater   |
+| `tests/`                | Fixtures both suites read                              |
 
-Two boundaries worth knowing before you move code around:
+Three boundaries worth knowing before you move code around:
 
-- **Server-only modules stay server-only.** Anything reaching for
-  `node:child_process` or `node:fs` can never be imported by a client
-  component. Where the browser needs the same logic, the pure part is split
-  into its own module — `compress-presets.ts` exists so the picker shows the
-  numbers the encoder will actually use, and `track-name.ts` so the library can
-  parse a filename without pulling in `ffprobe`. Only types cross that line,
-  and types are erased.
-- **The no-upload policy belongs to the engine.** `src/lib/torrent.ts` is a
-  typed client for a loopback API; it cannot make anything able to upload. If
-  you are changing sharing behaviour, the change belongs in
-  `src-tauri/src/torrent.rs`, where the two sessions live.
-
-Route handlers set `runtime = "nodejs"` and `dynamic = "force-dynamic"`, since
-they shell out and read the filesystem. Follow the neighbours.
+- **The interface decides nothing.** It fetches from the app's own server and
+  shows the answer. Where a screen has to know a rule before asking — the
+  numbers in the compression picker, whether a pasted link is supported — the
+  rule exists twice, in `src/lib/` and in Rust, and `tests/golden/` holds both
+  copies to the same answers. Change them together.
+- **The modules know nothing about HTTP.** Status codes, headers and streams
+  stay in `src-tauri/src/server/`. Paths, tool names and clocks arrive in the
+  modules as arguments, which is what lets the tests hand them a temporary
+  folder and a stub.
+- **The no-upload policy belongs to the engine.** If you are changing sharing
+  behaviour, the change belongs in `src-tauri/src/torrent.rs`, where the two
+  sessions live. No route can make anything able to upload on its own.
 
 ## Code style
 
 TypeScript, strict, no `any` and no unsafe assertions. Prefer narrowing a
-parsed `unknown` over asserting a shape — the lookup and preferences modules
-show the pattern, including what happens when the file on disk is corrupt.
+parsed `unknown` over asserting a shape.
 
 Prettier owns formatting, including Tailwind class order through
 `prettier-plugin-tailwindcss`. Do not hand-sort classes; run the formatter.
@@ -153,10 +156,6 @@ per clone with:
 ```bash
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
-
-`AGENTS.md` carries a block between `<!-- BEGIN:nextjs-agent-rules -->` markers
-that `next dev` writes and re-adds. Commit it as it is; deleting it from a diff
-only recreates the change.
 
 ## Pull requests
 
