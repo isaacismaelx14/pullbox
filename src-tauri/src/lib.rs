@@ -36,7 +36,7 @@ pub mod video_encoder;
 pub mod youtube_versions;
 pub mod zip;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -143,13 +143,11 @@ fn output_dir(app: &tauri::AppHandle) -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
-/// Where the compressor keeps its files. Beside the tools, in the app's own
-/// data: under the downloads folder the job registry would adopt each one as a
-/// download of its own.
-fn compress_dir() -> PathBuf {
-    env("PULLBOX_COMPRESS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| tools::default_tools_dir().with_file_name("compressed"))
+/// Where a tool other than the downloader keeps its files: the folder the user
+/// configured, or one next to the download folder. Never inside it, because the
+/// job registry adopts any folder it finds in there as a download.
+fn sibling_dir(output_dir: &Path, configured: Option<String>, name: &str) -> PathBuf {
+    configured.map_or_else(|| output_dir.with_file_name(name), PathBuf::from)
 }
 
 fn config(app: &tauri::AppHandle) -> Result<Config, String> {
@@ -159,12 +157,17 @@ fn config(app: &tauri::AppHandle) -> Result<Config, String> {
         .path()
         .home_dir()
         .map_err(|error| format!("could not find the home folder: {error}"))?;
+    let compress_root = sibling_dir(
+        &output_dir,
+        env("PULLBOX_COMPRESS_DIR"),
+        "Pullbox Compressed",
+    );
     Ok(Config {
         downloads: jobs::Roots {
             root: output_dir,
             retention: false,
         },
-        compress_root: compress_dir(),
+        compress_root,
         torrent_root: torrent::default_output_dir(&home),
         ytdlp: jobs::ytdlp_bin(env("PULLBOX_YTDLP").as_deref()),
         gallery: gallery::gallery_bin(env("PULLBOX_GALLERYDL").as_deref()),
@@ -427,4 +430,22 @@ pub fn run() {
             tauri::async_runtime::block_on(stop(app));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_folder_sits_beside_the_download_folder_unless_one_is_named() {
+        let downloads = Path::new("/home/ana/Videos/Pullbox");
+        assert_eq!(
+            sibling_dir(downloads, None, "Pullbox Compressed"),
+            Path::new("/home/ana/Videos/Pullbox Compressed")
+        );
+        assert_eq!(
+            sibling_dir(downloads, Some("/mnt/big".into()), "Pullbox Compressed"),
+            Path::new("/mnt/big")
+        );
+    }
 }

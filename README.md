@@ -272,9 +272,7 @@ the open window, and a change under `src-tauri/` rebuilds and restarts it.
   Torrents go to a sibling, `~/Movies/Pullbox Torrents`, because every folder
   under the first is read as a download of its own. Neither is ever emptied for
   you.
-- Compressed files are kept in the app's own data folder until you delete them
-  or save them somewhere:
-  `~/Library/Application Support/Pullbox/compressed` on macOS.
+- Compressed files go to a sibling too, `Pullbox Compressed`.
 - Whatever tool is still running when the app quits is ended with it.
 
 ## Configuration
